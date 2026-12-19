@@ -257,6 +257,7 @@ class Payment(TimestampMixin, Base):
         # une transaction fournisseur ne peut servir qu'à une seule commande (anti-rejeu)
         Index("uq_payment_provider_ref", "provider", "provider_reference", unique=True,
               postgresql_where=text("provider_reference <> ''"), sqlite_where=text("provider_reference <> ''")),
+        UniqueConstraint("voucher_id", name="uq_payments_voucher_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     provider: Mapped[str] = mapped_column(String(20))  # moncash | natcash | demo
@@ -267,7 +268,7 @@ class Payment(TimestampMixin, Base):
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
     # un paiement confirmé donne droit à UN SEUL code (contrainte d'unicité en base)
-    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), unique=True)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
     # jeton secret donnant accès à la page de résultat (affichage du code)
     access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")

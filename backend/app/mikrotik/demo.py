@@ -131,12 +131,12 @@ class DemoDriver(RouterDriverBase):
             self.st["log"].append({"id": f"*{len(self.st['log']) + 1:X}", "time": time.strftime("%H:%M:%S"),
                                    "message": f"{name} ({mac}): login failed: invalid mac address"})
             return False
+        if prof.get("lock_mac") and "|mac=" not in u["comment"]:
+            u["bound_mac"] = mac
+            u["comment"] += "|mac=" + mac
         if "|first=" not in u["comment"]:
             first = datetime.now(timezone.utc)
             u["comment"] += "|tz=UTC|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
-            if prof.get("lock_mac"):
-                u["bound_mac"] = mac
-                u["comment"] += "|mac=" + mac
             if prof.get("validity", 0):
                 exp = first + timedelta(seconds=prof["validity"])
                 u["exp_ts"] = exp.timestamp()
@@ -305,10 +305,14 @@ class DemoDriver(RouterDriverBase):
         self._save()
         return changed
 
-    def set_user_mac(self, name: str, mac: str) -> None:
+    def unbind_mac(self, name: str) -> None:
+        import re
+
         u = self.st["users"].get(name)
         if u is not None:
-            u["bound_mac"] = mac
+            u["bound_mac"] = ""
+            u["comment"] = re.sub(r"\|mac=[^|]*", "", u["comment"])
+            self._drop_sessions(name)
         self._save()
 
     def hotspot_log(self) -> list[dict]:

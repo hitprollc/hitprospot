@@ -136,6 +136,22 @@ def _set_disabled(db, voucher_id, me, disabled: bool):
     return VoucherOut.model_validate(v)
 
 
+@router.post("/{voucher_id}/reset-device")
+def reset_device(voucher_id: int, db: Session = Depends(get_db), me: User = Depends(staff)):
+    """Délie le code de l'appareil enregistré (changement de téléphone, adresse MAC privée renouvelée)."""
+    v = _voucher(db, voucher_id, me)
+    try:
+        drv = get_driver(db, v.router)
+        drv.unbind_mac(v.code)
+        drv.close()
+    except RouterError as e:
+        raise HTTPException(502, f"Routeur : {e}")
+    audit(db, me, "reset_device", "voucher", v.id, code=v.code, old_mac=v.bound_mac)
+    v.bound_mac = ""
+    db.commit()
+    return VoucherOut.model_validate(v)
+
+
 @router.post("/{voucher_id}/sell")
 def mark_sold(voucher_id: int, db: Session = Depends(get_db), me: User = Depends(staff)):
     """Enregistre la vente immédiatement (sans attendre la 1re connexion)."""

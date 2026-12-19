@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .models import PaymentStatus, Role, RouterDriver, VoucherStatus
 
@@ -96,6 +96,7 @@ class RouterOut(ORM):
     api_username: str
     wg_ip: str | None
     wg_public_key: str
+    tls_fingerprint: str
     hotspot_server: str
     hotspot_dns_name: str
     timezone: str
@@ -127,6 +128,7 @@ class PlanIn(BaseModel):
     rate_down: str = "2M"
     rate_up: str = "1M"
     shared_users: int = Field(ge=1, le=50, default=1)
+    lock_mac: bool = False  # code lié à l'appareil de la 1re connexion
     price_htg: Decimal = Field(ge=0, default=Decimal("0"))
     price_usd: Decimal = Field(ge=0, default=Decimal("0"))
     is_active: bool = True
@@ -140,6 +142,24 @@ class PlanIn(BaseModel):
         if not RATE_RE.match(v):
             raise ValueError("format MikroTik attendu : 512k, 2M, 10M")
         return v
+
+    @model_validator(mode="after")
+    def _lock(self):
+        if self.lock_mac and self.shared_users != 1:
+            raise ValueError("le verrouillage sur un appareil exige 1 appareil simultané par code")
+        return self
+
+
+class SecurityScriptIn(BaseModel):
+    lan_interface: str = Field(default="ether2", pattern=r"^[A-Za-z0-9._-]{1,32}$")
+    isolate: bool = True
+    block_management: bool = True
+    block_ipv6: bool = True
+    disable_fasttrack: bool = True
+    ttl_detect: bool = True
+    ttl_enforce: bool = False
+    conn_limit: int = Field(default=300, ge=0, le=5000)
+    mgmt_networks: str = Field(default="", pattern=r"^[0-9./,]*$")
 
 
 class PlanOut(ORM, PlanIn):
@@ -196,6 +216,7 @@ class VoucherOut(ORM):
     first_login_at: datetime | None
     expires_at: datetime | None
     last_mac: str
+    bound_mac: str
     bytes_in: int
     bytes_out: int
     uptime_seconds: int

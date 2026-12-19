@@ -251,8 +251,7 @@ def sync_router(db: Session, router: Router) -> dict:
             v.last_mac = u.mac
         meta = parse_comment(u.comment)
         tz = "UTC" if meta.get("tz") == "UTC" else router.timezone
-        if meta.get("mac"):
-            v.bound_mac = meta["mac"]
+        v.bound_mac = meta.get("mac", "")[:32]
         if "first" in meta and not v.first_login_at:
             # horloge du routeur non fiable (1970...) : on retient l'heure du VPS
             v.first_login_at = plausible(parse_router_datetime(meta["first"], tz), now) or now

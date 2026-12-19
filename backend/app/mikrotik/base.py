@@ -118,8 +118,8 @@ class RouterDriverBase(ABC):
 
     # --- anti-partage ---
     @abstractmethod
-    def set_user_mac(self, name: str, mac: str) -> None:
-        """Lie le code à une adresse MAC ("" = délier)."""
+    def unbind_mac(self, name: str) -> None:
+        """Délie le code de l'appareil (il se liera au prochain appareil qui se connecte)."""
 
     def hotspot_log(self) -> list[dict]:
         """Entrées récentes du journal hotspot : [{id, time, message}]."""

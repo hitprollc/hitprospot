@@ -7,6 +7,7 @@ est restreint au sous-réseau WireGuard par le script de provisionnement.
 from __future__ import annotations
 
 import hashlib
+import re
 import socket
 import ssl
 from concurrent.futures import ThreadPoolExecutor
@@ -261,9 +262,11 @@ class RouterOSDriver(RouterDriverBase):
             self._req("PUT", "/system/scheduler", json=body)
         return True
 
-    def set_user_mac(self, name: str, mac: str) -> None:
+    def unbind_mac(self, name: str) -> None:
         for u in self._find("/ip/hotspot/user", name=name):
-            self._req("PATCH", f"/ip/hotspot/user/{u['.id']}", json={"mac-address": mac or "00:00:00:00:00:00"})
+            comment = re.sub(r"\|mac=[^|]*", "", u.get("comment", ""))
+            self._req("PATCH", f"/ip/hotspot/user/{u['.id']}", json={"mac-address": "00:00:00:00:00:00", "comment": comment})
+        self.kick_user(name)
 
     def hotspot_log(self) -> list[dict]:
         out = []

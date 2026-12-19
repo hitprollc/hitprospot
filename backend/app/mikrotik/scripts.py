@@ -25,18 +25,19 @@ SCRIPT_POLICY = "read,write,policy,test"
 HPS_START = r""":local id [/ip hotspot user find where name=$u]
 :if ([:len $id] > 0) do={
   :local c [/ip hotspot user get $id comment]
+  :if ([:len $m] > 0) do={
+    :if ([:find $c "|mac="] = nil) do={
+      /ip hotspot user set $id mac-address=$m
+      :set c ($c . "|mac=" . $m)
+      /ip hotspot user set $id comment=$c
+    }
+  }
   :if ([:find $c "|xts="] = nil) do={
     :local synced true
     :do { :if ([/system ntp client get status] != "synchronized") do={ :set synced false } } on-error={}
     :local d [/system clock get date]
     :local t [/system clock get time]
-    :if ([:find $c "|first="] = nil) do={
-      :set c ($c . "|first=" . $d . " " . $t)
-      :if ([:len $m] > 0) do={
-        /ip hotspot user set $id mac-address=$m
-        :set c ($c . "|mac=" . $m)
-      }
-    }
+    :if ([:find $c "|first="] = nil) do={ :set c ($c . "|first=" . $d . " " . $t) }
     :if ([:tonum $v] = 0) do={
       /ip hotspot user set $id comment=$c
     } else={
