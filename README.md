@@ -25,7 +25,7 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 
 ## Démarrage rapide
 
-- **Production (VPS Ubuntu)** : [docs/INSTALLATION.md](docs/INSTALLATION.md) — `git clone` depuis ce dépôt privé, puis `sudo bash deploy/install.sh` ; mises à jour : `sudo bash deploy/update.sh`
+- **Production (VPS Ubuntu)** : [docs/INSTALLATION.md](docs/INSTALLATION.md) — clonage HTTPS depuis GitHub, puis `sudo bash deploy/install.sh` ; mises à jour : `sudo bash deploy/update.sh`. Si le dépôt est privé, le guide décrit aussi l'authentification en lecture seule
 - **Configurer le MikroTik hAP ax² + EAP225** : [docs/MIKROTIK.md](docs/MIKROTIK.md)
 - **Architecture et base de données** : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Développement local** : [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md)
@@ -37,4 +37,4 @@ Docker Compose · Caddy (HTTPS automatique) · WireGuard.
 
 ## Licence
 
-Code propriétaire de HitProSpot. Tous droits réservés.
+Code propriétaire de HitProSpot. Tous droits réservés. La visibilité publique du dépôt, lorsqu'elle est activée, ne constitue pas une licence open source ni une autorisation de redistribution.
