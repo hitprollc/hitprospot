@@ -25,7 +25,7 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 
 ## Démarrage rapide
 
-- **Production (VPS Ubuntu)** : [docs/INSTALLATION.md](docs/INSTALLATION.md) — `sudo bash deploy/install.sh`
+- **Production (VPS Ubuntu)** : [docs/INSTALLATION.md](docs/INSTALLATION.md) — `git clone` depuis ce dépôt privé, puis `sudo bash deploy/install.sh` ; mises à jour : `sudo bash deploy/update.sh`
 - **Configurer le MikroTik hAP ax² + EAP225** : [docs/MIKROTIK.md](docs/MIKROTIK.md)
 - **Architecture et base de données** : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Développement local** : [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md)

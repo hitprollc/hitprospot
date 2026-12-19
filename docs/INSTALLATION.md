@@ -7,16 +7,49 @@
   enregistrement **A** vers l'IP du VPS, pour le HTTPS automatique.
 * Ports ouverts chez l'hébergeur : 22/tcp, 80/tcp, 443/tcp, **51820/udp** (WireGuard).
 
-## 2. Copier le code sur le VPS
+## 2. Récupérer le code depuis GitHub
+
+Le dépôt `hitprollc/hitprospot` est **privé** : le VPS doit s'identifier auprès de GitHub.
+La méthode recommandée est une **clé de déploiement** (accès en lecture seule à ce dépôt uniquement).
+
+### 2.1 Créer la clé sur le VPS
+
+Connectez-vous au VPS avec votre utilisateur habituel (pas `root`), puis :
 
 ```bash
-sudo mkdir -p /opt/hitprospot && sudo chown $USER /opt/hitprospot
-# depuis votre ordinateur :
-scp hitprospot.zip utilisateur@IP_DU_VPS:/opt/
-# sur le VPS :
-cd /opt && unzip hitprospot.zip    # ou : git clone <votre dépôt> hitprospot
+sudo apt-get update && sudo apt-get install -y git
+ssh-keygen -t ed25519 -C "hitprospot-vps" -f ~/.ssh/hitprospot_deploy -N ""
+cat ~/.ssh/hitprospot_deploy.pub
+```
+
+### 2.2 Ajouter la clé sur GitHub
+
+1. Ouvrez https://github.com/hitprollc/hitprospot/settings/keys
+2. **Add deploy key** → titre `VPS HitProSpot`, collez la ligne affichée par `cat` (commence par `ssh-ed25519`).
+3. Laissez **Allow write access** décoché (le VPS ne fait que lire). **Add key**.
+
+### 2.3 Cloner le dépôt
+
+```bash
+cat >> ~/.ssh/config <<'CFG'
+Host github-hitprospot
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/hitprospot_deploy
+  IdentitiesOnly yes
+CFG
+chmod 600 ~/.ssh/config
+
+sudo mkdir -p /opt/hitprospot && sudo chown $USER:$USER /opt/hitprospot
+git clone git@github-hitprospot:hitprollc/hitprospot.git /opt/hitprospot
 cd /opt/hitprospot
 ```
+
+À la première connexion, tapez `yes` pour accepter l'empreinte de github.com.
+
+> Alternative sans clé SSH : créez un *fine-grained personal access token* (GitHub → Settings →
+> Developer settings) limité au dépôt `hitprospot` avec l'autorisation **Contents : Read-only**, puis
+> `git clone https://github.com/hitprollc/hitprospot.git /opt/hitprospot` en le donnant comme mot de passe.
 
 ## 3. Lancer l'installation
 
@@ -56,14 +89,28 @@ Ouvrez ensuite l'URL affichée et connectez-vous avec l'administrateur.
 NatCash : Natcom fournit l'accès API après contrat marchand. Le point d'intégration est
 `backend/app/payments/natcash.py` (méthodes `create` et `verify`).
 
-## 6. Exploitation courante
+## 6. Mettre à jour depuis GitHub
+
+Chaque évolution arrive sur GitHub sous forme de **Pull Request**. Une fois la Pull Request
+fusionnée (*Merge*) dans `main`, sur le VPS :
+
+```bash
+cd /opt/hitprospot
+sudo bash deploy/update.sh
+```
+
+Le script sauvegarde la base, récupère la dernière version de `main` (`git pull`), reconstruit les
+conteneurs ; les migrations de base de données s'appliquent automatiquement au démarrage.
+Vos réglages (`.env`) ne sont jamais écrasés : ce fichier n'est pas dans le dépôt.
+
+## 7. Exploitation courante
 
 | Action | Commande (dans /opt/hitprospot) |
 |---|---|
 | État des services | `docker compose ps` |
 | Journaux | `docker compose logs -f api worker` |
 | Redémarrer | `docker compose restart` |
-| Mettre à jour | `sudo bash deploy/update.sh` |
+| Mettre à jour depuis GitHub | `sudo bash deploy/update.sh` |
 | Sauvegarde manuelle | `sudo HPS_DIR=$PWD hps-backup` |
 | Restaurer | `docker compose exec -T db pg_restore -U hitprospot -d hitprospot --clean < fichier.dump` |
 | Réinitialiser un admin | `docker compose exec api python -m app.cli create-admin email@x.com NouveauMotDePasse` |
