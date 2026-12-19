@@ -60,7 +60,7 @@ export default function Vouchers() {
                 {v.status === 'disabled' ? <Button size="sm" variant="ghost" onClick={() => act(v.id, 'enable')}>{t('enable')}</Button>
                   : ['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'disable')}>{t('disable')}</Button>}
                 {v.status === 'new' && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'sell')}>{t('mark_sold')}</Button>}
-                {v.status !== 'deleted' && <Button size="sm" variant="dangerGhost" onClick={() => confirm(t('confirm_delete')) && act(v.id, '', 'DELETE')}>{t('delete')}</Button>}
+                {['new', 'active', 'disabled'].includes(v.status) && <Button size="sm" variant="dangerGhost" onClick={() => confirm(t('confirm_delete')) && act(v.id, '', 'DELETE')}>{t('delete')}</Button>}
               </>}
             </Td>
           </tr>
