@@ -15,7 +15,7 @@ class DemoProvider(PaymentProvider):
         return True
 
     def create(self, payment: Payment, return_url: str) -> CreateResult:
-        return CreateResult(redirect_url=f"{self.public_url}/buy/demo-pay?order={payment.order_id}")
+        return CreateResult(redirect_url=f"{self.public_url}/buy/demo-pay?order={payment.order_id}&t={payment.access_token}")
 
     def verify(self, payment: Payment, params: dict) -> VerifyResult:
         return VerifyResult(paid=params.get("result") == "success", provider_reference="DEMO-" + payment.order_id)

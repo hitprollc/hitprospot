@@ -6,6 +6,9 @@ est restreint au sous-réseau WireGuard par le script de provisionnement.
 """
 from __future__ import annotations
 
+import hashlib
+import socket
+import ssl
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -29,17 +32,61 @@ def _int(v) -> int:
         return 0
 
 
+def fetch_peer_certificate(host: str, port: int, timeout: float = 10.0) -> tuple[str, str]:
+    """Récupère le certificat présenté par le routeur (1re connexion) -> (pem, empreinte sha256).
+
+    Utilisé uniquement pour l'épinglage initial (« trust on first use ») : ensuite chaque
+    connexion vérifie que le routeur présente EXACTEMENT ce certificat.
+    """
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as tls:
+                der = tls.getpeercert(binary_form=True)
+    except OSError as e:
+        raise RouterError(f"connexion TLS impossible: {e}") from e
+    if not der:
+        raise RouterError("le routeur n'a présenté aucun certificat")
+    return ssl.DER_cert_to_PEM_cert(der), hashlib.sha256(der).hexdigest()
+
+
+def pinned_context(pem: str) -> ssl.SSLContext:
+    """Contexte TLS qui n'accepte que le certificat épinglé (auto-signé par le routeur).
+
+    Le nom d'hôte n'est pas vérifié (le certificat RouterOS porte le nom « hps-api ») : c'est
+    l'identité exacte du certificat qui est contrôlée, ce qui est plus strict.
+    """
+    ctx = ssl.create_default_context(cadata=pem)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
 class RouterOSDriver(RouterDriverBase):
-    def __init__(self, host: str, port: int, username: str, password: str, use_tls: bool = True, timeout: float = 10.0):
+    def __init__(self, host: str, port: int, username: str, password: str, use_tls: bool = True, timeout: float = 10.0,
+                 pinned_pem: str = "", insecure: bool = False):
         scheme = "https" if use_tls else "http"
         self.base = f"{scheme}://{host}:{port}/rest"
-        # Certificat auto-signé du routeur : la confidentialité est assurée par WireGuard.
-        self.client = httpx.Client(auth=(username, password), verify=False, timeout=timeout, trust_env=False)
+        verify: ssl.SSLContext | bool = False
+        if use_tls and pinned_pem:
+            verify = pinned_context(pinned_pem)
+        elif use_tls and not insecure:
+            raise RouterError("certificat TLS du routeur non épinglé")
+        self.client = httpx.Client(auth=(username, password), verify=verify, timeout=timeout, trust_env=False)
 
     # -- bas niveau -------------------------------------------------------
     def _req(self, method: str, path: str, json=None, params=None):
         try:
             r = self.client.request(method, f"{self.base}{path}", json=json, params=params)
+        except httpx.ConnectError as e:
+            if "CERTIFICATE_VERIFY_FAILED" in str(e) or "certificate verify failed" in str(e):
+                raise RouterError("certificat TLS du routeur différent du certificat épinglé : possible interception, "
+                                  "ou certificat régénéré (vérifiez puis réinitialisez l'épinglage dans Routeurs)") from e
+            raise RouterError(f"connexion impossible: {e}") from e
         except httpx.HTTPError as e:
             raise RouterError(f"connexion impossible: {e}") from e
         if r.status_code >= 400:
@@ -186,6 +233,51 @@ class RouterOSDriver(RouterDriverBase):
     def kick_user(self, name: str) -> None:
         for a in self._find("/ip/hotspot/active", user=name):
             self._req("POST", "/ip/hotspot/active/remove", json={".id": a[".id"]})
+
+    # -- scripts / scheduler ---------------------------------------------------
+    def ensure_script(self, name: str, source: str, policy: str) -> bool:
+        body = {"name": name, "source": source, "policy": policy, "comment": "HitProSpot"}
+        existing = self._find("/system/script", name=name)
+        if existing:
+            cur = existing[0]
+            if cur.get("source", "").strip() == source.strip() and cur.get("policy", "") == policy:
+                return False
+            self._req("PATCH", f"/system/script/{cur['.id']}", json=body)
+        else:
+            self._req("PUT", "/system/script", json=body)
+        return True
+
+    def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
+                         comment: str = "") -> bool:
+        body = {"name": name, "interval": interval, "on-event": on_event, "policy": policy,
+                "start-time": start_time, "comment": comment, "disabled": "no"}
+        existing = self._find("/system/scheduler", name=name)
+        if existing:
+            cur = existing[0]
+            if cur.get("on-event") == on_event and cur.get("disabled") != "true":
+                return False
+            self._req("PATCH", f"/system/scheduler/{cur['.id']}", json=body)
+        else:
+            self._req("PUT", "/system/scheduler", json=body)
+        return True
+
+    def set_user_mac(self, name: str, mac: str) -> None:
+        for u in self._find("/ip/hotspot/user", name=name):
+            self._req("PATCH", f"/ip/hotspot/user/{u['.id']}", json={"mac-address": mac or "00:00:00:00:00:00"})
+
+    def hotspot_log(self) -> list[dict]:
+        out = []
+        for e in self._req("GET", "/log") or []:
+            if "hotspot" in e.get("topics", ""):
+                out.append({"id": e.get(".id", ""), "time": e.get("time", ""), "message": e.get("message", "")})
+        return out
+
+    def address_list(self, list_name: str) -> list[dict]:
+        return [{"address": a.get("address", ""), "comment": a.get("comment", ""), "timeout": a.get("timeout", "")}
+                for a in self._find("/ip/firewall/address-list", list=list_name)]
+
+    def read(self, path: str):
+        return self._req("GET", path) or []
 
     # -- fichiers ---------------------------------------------------------
     def fetch_file(self, url: str, dst_path: str) -> None:

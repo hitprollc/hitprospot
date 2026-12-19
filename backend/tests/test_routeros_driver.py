@@ -7,7 +7,7 @@ from app.mikrotik.routeros import RouterOSDriver
 
 
 def make(handler):
-    d = RouterOSDriver("10.66.0.2", 443, "u", "p")
+    d = RouterOSDriver("10.66.0.2", 443, "u", "p", insecure=True)
     d.client = httpx.Client(transport=httpx.MockTransport(handler), auth=("u", "p"))
     return d
 

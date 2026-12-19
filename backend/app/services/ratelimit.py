@@ -28,4 +28,5 @@ class Limiter:
             self.hits.pop(key, None)
 
 
-login_limiter = Limiter(max_hits=8, window=600)
+login_limiter = Limiter(max_hits=8, window=600)  # par IP + e-mail
+ip_login_limiter = Limiter(max_hits=30, window=600)  # par IP, toutes adresses confondues

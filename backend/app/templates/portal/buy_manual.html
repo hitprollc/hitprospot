@@ -12,7 +12,7 @@
 </div>
 {% if cfg.instructions %}<p class="sub" style="margin-top:12px">{{ cfg.instructions }}</p>{% endif %}
 <p class="sub" style="margin-top:12px">Après l'envoi, indiquez votre nom et le numéro de confirmation. / Apre ou fin voye, mete non w ak nimewo konfimasyon an. / After sending, enter your name and confirmation number.</p>
-<form method="post" action="/buy/manual/{{ payment.order_id }}">
+<form method="post" action="/buy/manual/{{ payment.order_id }}?t={{ payment.access_token }}">
 <label>Nom de l'expéditeur / Non moun ki voye a / Sender name</label><input class="ph" name="payer_name" required maxlength="120">
 <label>N° de confirmation / Confirmation #</label><input class="ph" name="confirmation" maxlength="120">
 <button class="btn" type="submit">J'ai payé / Mwen peye / I paid</button></form>

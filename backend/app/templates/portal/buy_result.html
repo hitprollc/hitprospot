@@ -9,6 +9,11 @@
 {% if voucher.password != voucher.code %}<p class="sub" style="text-align:center">Mot de passe : <b>{{ voucher.password }}</b></p>{% endif %}
 <p class="sub" style="text-align:center">{{ plan_summary }}</p>
 <a class="btn" href="{{ login_url }}" data-t="connect">Se connecter</a>
+{% elif payment.status.value == 'paid' and not allowed %}
+<p class="sub">Paiement reçu. Pour afficher votre code, entrez le numéro de téléphone utilisé pour payer.<br>Peman resevwa. Pou wè kòd ou, antre nimewo telefòn ou te itilize pou peye a.<br>Payment received. To show your code, enter the phone number used to pay.</p>
+{% if error %}<div class="err">Numéro incorrect / Nimewo a pa bon / Wrong number</div>{% endif %}
+<form method="post" action="/buy/result/{{ payment.order_id }}/claim"><input name="phone" inputmode="tel" required maxlength="40" placeholder="509 3X XX XXXX"><button class="btn" type="submit">OK</button></form>
+{% elif payment.status.value == 'paid' %}<p class="sub">Paiement reçu, création de votre code… / Peman resevwa… / Payment received…</p><meta http-equiv="refresh" content="5">
 {% elif payment.status.value == 'pending' and manual %}<p class="sub">Paiement {{ payment.amount }} {{ payment.currency }} en cours de vérification par notre équipe. Le code s'affichera ici automatiquement.<br>Peman an ap verifye pa ekip nou an. Kòd la ap parèt la otomatikman.<br>We are verifying your payment. Your code will appear here.</p>
 {% elif payment.status.value == 'pending' %}<p class="sub">Paiement en attente… / Peman an ap tann… / Payment pending…</p>
 {% else %}<div class="err">Paiement non abouti / Peman an pa pase / Payment failed</div><a class="btn" href="/buy/{{ payment.router_id }}">Réessayer</a>{% endif %}

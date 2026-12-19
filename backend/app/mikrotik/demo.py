@@ -50,6 +50,9 @@ class DemoDriver(RouterDriverBase):
         st.setdefault("last_tick", time.time())
         st.setdefault("seq", 1)
         st.setdefault("files", {})
+        st.setdefault("scripts", {})
+        st.setdefault("schedulers", {})
+        st.setdefault("log", [])
         self.st = st
 
     def _save(self) -> None:
@@ -87,12 +90,11 @@ class DemoDriver(RouterDriverBase):
         for name, u in list(users.items()):
             over_bytes = u["limit_bytes"] and (u["bytes_in"] + u["bytes_out"]) >= u["limit_bytes"]
             over_up = u["limit_uptime"] and u["uptime"] >= u["limit_uptime"]
-            expired = u.get("exp_ts") and now >= u["exp_ts"]
+            expired = not u["disabled"] and u.get("exp_ts") and now >= u["exp_ts"]
             if over_bytes or over_up:
                 self._drop_sessions(name)
             if expired:
-                self._drop_sessions(name)
-                users.pop(name)
+                self._expire(name)
 
         # nouvelles connexions
         for name, u in users.items():
@@ -110,18 +112,37 @@ class DemoDriver(RouterDriverBase):
             if random.random() < p:
                 self._login(name, u)
 
-    def _login(self, name: str, u: dict) -> None:
+    def _expire(self, name: str) -> None:
+        """Équivalent du script hps-expire : désactive et marque le code (historique persistant)."""
+        u = self.st["users"].get(name)
+        if u:
+            u["disabled"] = True
+            if "|expired=" not in u["comment"]:
+                u["comment"] += "|expired=" + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        self._drop_sessions(name)
+
+    def _login(self, name: str, u: dict, mac: str | None = None) -> bool:
+        """Simule une connexion hotspot. Retourne False si refusée (code désactivé, MAC différente)."""
         prof = self.st["profiles"].get(u["profile"], {})
+        mac = mac or u.get("bound_mac") or _mac()
+        if u["disabled"]:
+            return False
+        if u.get("bound_mac") and u["bound_mac"] != mac:
+            self.st["log"].append({"id": f"*{len(self.st['log']) + 1:X}", "time": time.strftime("%H:%M:%S"),
+                                   "message": f"{name} ({mac}): login failed: invalid mac address"})
+            return False
         if "|first=" not in u["comment"]:
             first = datetime.now(timezone.utc)
-            u["comment"] += "|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
+            u["comment"] += "|tz=UTC|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
+            if prof.get("lock_mac"):
+                u["bound_mac"] = mac
+                u["comment"] += "|mac=" + mac
             if prof.get("validity", 0):
                 exp = first + timedelta(seconds=prof["validity"])
                 u["exp_ts"] = exp.timestamp()
-                u["comment"] += "|exp=" + exp.strftime("%Y-%m-%d %H:%M:%S") + "|tz=UTC"
+                u["comment"] += f"|xts={int(exp.timestamp())}"
         sid = f"*{self.st['seq']:X}"
         self.st["seq"] += 1
-        mac = _mac()
         u["mac"] = mac
         self.st["active"][sid] = {
             "user": name,
@@ -131,6 +152,7 @@ class DemoDriver(RouterDriverBase):
             "bytes_in": 0,
             "bytes_out": 0,
         }
+        return True
 
     def warm(self, n: int) -> None:
         """Connecte immédiatement n codes neufs (rend la démo vivante dès le départ)."""
@@ -172,6 +194,7 @@ class DemoDriver(RouterDriverBase):
             "rate_limit": spec.rate_limit,
             "shared_users": spec.shared_users,
             "validity": spec.validity_seconds,
+            "lock_mac": spec.lock_mac,
             "down_bps": bps,
         }
         self._save()
@@ -196,6 +219,7 @@ class DemoDriver(RouterDriverBase):
             "limit_uptime": spec.limit_uptime_seconds,
             "limit_bytes": spec.limit_bytes_total,
             "mac": "",
+            "bound_mac": "",
         }
 
     def add_user(self, spec: HotspotUserSpec) -> None:
@@ -268,6 +292,27 @@ class DemoDriver(RouterDriverBase):
     def kick_user(self, name: str) -> None:
         self._drop_sessions(name)
         self._save()
+
+    def ensure_script(self, name: str, source: str, policy: str) -> bool:
+        changed = self.st["scripts"].get(name) != source
+        self.st["scripts"][name] = source
+        self._save()
+        return changed
+
+    def ensure_scheduler(self, name, interval, on_event, policy, start_time="startup", comment="") -> bool:
+        changed = name not in self.st["schedulers"]
+        self.st["schedulers"][name] = {"interval": interval, "on_event": on_event}
+        self._save()
+        return changed
+
+    def set_user_mac(self, name: str, mac: str) -> None:
+        u = self.st["users"].get(name)
+        if u is not None:
+            u["bound_mac"] = mac
+        self._save()
+
+    def hotspot_log(self) -> list[dict]:
+        return list(self.st["log"][-200:])
 
     def fetch_file(self, url: str, dst_path: str) -> None:
         self.st["files"][dst_path] = {"url": url, "at": time.time()}

@@ -19,6 +19,9 @@ def current_user(token: str | None = Depends(oauth2), db: Session = Depends(get_
     user = db.get(User, int(payload["sub"]))
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inactive user")
+    # jeton émis avant un changement de mot de passe / de rôle : refusé
+    if int(payload.get("tv", 0)) != (user.token_version or 0) or payload.get("role") != user.role.value:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expirée")
     return user
 
 

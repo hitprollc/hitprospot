@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     cors_origins: str = ""  # liste séparée par des virgules, vide = même origine
 
     access_token_minutes: int = 60 * 12
+    # Production : le tableau de bord exige HTTPS. Mettre true uniquement pour une installation
+    # locale sur un réseau de confiance sans certificat (voir docs/INSTALLATION.md).
+    allow_insecure_http: bool = False
+    # Anti force brute : verrouillage d'un compte après N échecs (durée en minutes, doublée à chaque récidive)
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
 
     # Mode démonstration : crée un routeur simulé et des données d'exemple au premier démarrage
     demo_mode: bool = False
@@ -49,6 +55,14 @@ class Settings(BaseSettings):
     zelle_recipient: str = ""  # e-mail ou téléphone Zelle
     zelle_recipient_name: str = ""
     zelle_instructions: str = ""
+
+    @property
+    def is_production(self) -> bool:
+        return self.env == "production"
+
+    def weak_secret(self) -> bool:
+        k = self.secret_key
+        return len(k) < 32 or k.startswith("change-me")
 
     @property
     def cors_list(self) -> list[str]:
