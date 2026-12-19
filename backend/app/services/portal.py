@@ -71,7 +71,8 @@ def context(db: Session, router: Router) -> dict:
     return {
         "portal": portal,
         "router_label": router.site.name if router.site else "",
-        "plans": [{"id": p.id, "name": p.name, "color": p.color, "summary": plan_summary(p), "price_label": price_label(p, currency)} for p in plans],
+        "plans": [{"id": p.id, "name": p.name, "color": p.color, "summary": plan_summary(p), "price_label": price_label(p, currency),
+                   "price_alt": price_label(p, "HTG" if currency == "USD" else "USD") if Decimal(p.price_usd) > 0 else ""} for p in plans],
         "buy_url": f"{base}/buy/{router.id}",
         "numeric_codes": get_setting(db, "voucher").get("default_charset") == "digits",
         "router_id": router.id,

@@ -4,11 +4,23 @@ from ..config import get_settings
 from ..services import integrations
 from ..services.settings_store import get_setting
 from .base import PaymentProvider
+from .cashapp import CashAppProvider
 from .demo import DemoProvider
 from .moncash import MonCashProvider
 from .natcash import NatCashProvider
+from .paypal import PayPalProvider
+from .stripe import StripeProvider
+from .zelle import ZelleProvider
 
-PROVIDERS = {"moncash": MonCashProvider, "natcash": NatCashProvider, "demo": DemoProvider}
+PROVIDERS = {
+    "moncash": MonCashProvider,
+    "natcash": NatCashProvider,
+    "stripe": StripeProvider,
+    "paypal": PayPalProvider,
+    "cashapp": CashAppProvider,
+    "zelle": ZelleProvider,
+    "demo": DemoProvider,
+}
 
 
 def get_provider(name: str, db: Session) -> PaymentProvider | None:

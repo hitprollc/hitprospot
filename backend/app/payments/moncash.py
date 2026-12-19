@@ -20,6 +20,8 @@ HOSTS = {
 
 class MonCashProvider(PaymentProvider):
     name = "moncash"
+    label = "MonCash"
+    currency = "HTG"
 
     def __init__(self, cfg: dict):
         self.client_id, self.secret = cfg.get("client_id") or "", cfg.get("client_secret") or ""

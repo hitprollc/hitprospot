@@ -32,6 +32,9 @@ class VerifyResult:
 
 class PaymentProvider(ABC):
     name: str = ""
+    label: str = ""
+    currency: str = "USD"  # devise encaissée par ce fournisseur
+    manual: bool = False  # True : paiement validé à la main par un administrateur (Zelle)
 
     @abstractmethod
     def is_configured(self) -> bool: ...
@@ -41,6 +44,10 @@ class PaymentProvider(ABC):
 
     @abstractmethod
     def verify(self, payment: Payment, params: dict) -> VerifyResult: ...
+
+    def is_final_failure(self, payment: Payment, params: dict) -> bool:
+        """True si le retour indique un abandon définitif (le client a annulé)."""
+        return False
 
     def test(self) -> str:
         """Teste la connexion au fournisseur (identifiants)."""

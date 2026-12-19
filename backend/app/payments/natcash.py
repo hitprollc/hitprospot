@@ -12,6 +12,8 @@ from .base import CreateResult, PaymentError, PaymentProvider, VerifyResult
 
 class NatCashProvider(PaymentProvider):
     name = "natcash"
+    label = "NatCash"
+    currency = "HTG"
 
     def __init__(self, cfg: dict):
         self.url, self.key, self.secret = cfg.get("api_url") or "", cfg.get("api_key") or "", cfg.get("secret") or ""

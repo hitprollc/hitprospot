@@ -10,9 +10,9 @@ input.ph{font-size:16px;letter-spacing:0;text-align:left}</style></head>
 {% if not providers %}<p class="sub">Paiement en ligne indisponible pour le moment.</p>{% else %}
 <form method="post" action="/buy/{{ router_id }}">
 {% for p in plans %}<label class="opt"><input type="radio" name="plan_id" value="{{ p.id }}" {% if loop.first %}checked{% endif %}>
-<div style="flex:1"><b>{{ p.name }}</b><div style="font-size:13px;color:#64748b">{{ p.summary }}</div></div><b>{{ p.price_label }}</b></label>{% endfor %}
-<label>MonCash / NatCash</label>
-{% for pr in providers %}<label class="opt"><input type="radio" name="provider" value="{{ pr }}" {% if loop.first %}checked{% endif %}><b>{{ {'moncash':'MonCash','natcash':'NatCash','demo':'Démo (test)'}[pr] }}</b></label>{% endfor %}
-<label>Téléphone / Telefòn</label><input class="ph" name="phone" inputmode="tel" placeholder="+509 ...">
+<div style="flex:1"><b>{{ p.name }}</b><div style="font-size:13px;color:#64748b">{{ p.summary }}</div></div><b style="text-align:right">{{ p.price_label }}<br><span style="font-size:12px;font-weight:500;color:#64748b">{{ p.price_alt }}</span></b></label>{% endfor %}
+<label>Paiement / Peman / Payment</label>
+{% for pr in providers %}<label class="opt"><input type="radio" name="provider" value="{{ pr.name }}" {% if loop.first %}checked{% endif %}><b style="flex:1">{{ pr.label }}</b><span style="font-size:12px;color:#64748b">{{ pr.currency }}</span></label>{% endfor %}
+<label>Téléphone / Telefòn / E-mail</label><input class="ph" name="phone" placeholder="+509 … / +1 …">
 <button class="btn" type="submit">OK</button></form>{% endif %}
 {% include "portal/_langs.html" %}</div></body></html>

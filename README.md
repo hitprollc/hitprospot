@@ -18,7 +18,7 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 | Ventes | Vente enregistrée à la 1re connexion (ou au paiement en ligne), filtres, totaux HTG / USD |
 | Revendeurs | Stock de codes, commission %, solde dû, encaissements ; comptes revendeurs à accès limité |
 | Portail captif | Pages login / status / logout générées et installées sur le routeur, FR / EN / Kreyòl, couleurs, logo, liste des forfaits, achat en ligne |
-| Paiements | MonCash (API REST implémentée), NatCash (point d'intégration prêt), fournisseur démo |
+| Paiements | MonCash, Stripe, PayPal, Cash App (Square) automatiques ; Zelle avec validation manuelle ; NatCash (point d'intégration prêt) ; tous configurables dans le menu Intégrations |
 | Sécurité | JWT, mots de passe bcrypt, secrets chiffrés (Fernet), anti-force brute, rôles admin / opérateur / revendeur, journal d'audit, API routeur accessible uniquement via le tunnel |
 | Langues | Interface complète en français, anglais et créole haïtien |
 | Démo | Routeur simulé + 30 jours d'historique pour tester avant de recevoir le MikroTik |

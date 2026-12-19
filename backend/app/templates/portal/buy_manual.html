@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ portal.title }}</title>{% include "portal/_style.html" %}{% include "portal/_i18n.html" %}
+<style>input.ph{font-size:16px;letter-spacing:0;text-align:left}.box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-top:12px;font-size:15px;line-height:1.7}.box b{font-size:17px}</style></head>
+<body><div class="card">{% include "portal/_brand.html" %}
+<h2 style="font-size:17px">{{ provider.label }}</h2>
+<div class="box">
+  Montant / Kantite / Amount : <b>{{ "%.2f"|format(payment.amount) }} {{ payment.currency }}</b><br>
+  Envoyez à / Voye bay / Send to : <b>{{ cfg.recipient }}</b><br>
+  {% if cfg.recipient_name %}Nom / Non / Name : <b>{{ cfg.recipient_name }}</b><br>{% endif %}
+  Mémo : <b>{{ payment.order_id }}</b>
+</div>
+{% if cfg.instructions %}<p class="sub" style="margin-top:12px">{{ cfg.instructions }}</p>{% endif %}
+<p class="sub" style="margin-top:12px">Après l'envoi, indiquez votre nom et le numéro de confirmation. / Apre ou fin voye, mete non w ak nimewo konfimasyon an. / After sending, enter your name and confirmation number.</p>
+<form method="post" action="/buy/manual/{{ payment.order_id }}">
+<label>Nom de l'expéditeur / Non moun ki voye a / Sender name</label><input class="ph" name="payer_name" required maxlength="120">
+<label>N° de confirmation / Confirmation #</label><input class="ph" name="confirmation" maxlength="120">
+<button class="btn" type="submit">J'ai payé / Mwen peye / I paid</button></form>
+<div class="foot">Commande {{ payment.order_id }}</div>
+{% include "portal/_langs.html" %}</div></body></html>
