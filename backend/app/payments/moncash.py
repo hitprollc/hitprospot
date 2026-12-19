@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import httpx
 
-from ..config import get_settings
 from ..models import Payment
 from .base import CreateResult, PaymentError, PaymentProvider, VerifyResult
 
@@ -22,10 +21,9 @@ HOSTS = {
 class MonCashProvider(PaymentProvider):
     name = "moncash"
 
-    def __init__(self):
-        s = get_settings()
-        self.client_id, self.secret = s.moncash_client_id, s.moncash_client_secret
-        self.api, self.gateway = HOSTS.get(s.moncash_mode, HOSTS["sandbox"])
+    def __init__(self, cfg: dict):
+        self.client_id, self.secret = cfg.get("client_id") or "", cfg.get("client_secret") or ""
+        self.api, self.gateway = HOSTS.get(cfg.get("mode") or "sandbox", HOSTS["sandbox"])
 
     def is_configured(self) -> bool:
         return bool(self.client_id and self.secret)
@@ -76,6 +74,14 @@ class MonCashProvider(PaymentProvider):
         ok = str(p.get("message", "")).lower() == "successful" and str(p.get("reference")) == payment.order_id
         ok = ok and float(p.get("cost", 0)) >= float(payment.amount)
         return VerifyResult(paid=ok, provider_reference=str(p.get("transaction_id", "")), payer=str(p.get("payer", "")), raw=data)
+
+    def test(self) -> str:
+        """Vérifie les identifiants en demandant un jeton d'accès."""
+        if not self.is_configured():
+            raise PaymentError("Client ID et Client Secret requis")
+        with httpx.Client(timeout=20) as c:
+            self._token(c)
+        return "Jeton MonCash obtenu : identifiants valides"
 
     def order_from_params(self, params: dict) -> str | None:
         if params.get("orderId") or params.get("order"):

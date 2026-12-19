@@ -6,7 +6,6 @@ d'implémenter create()/verify() avec la documentation reçue de Natcom.
 """
 from __future__ import annotations
 
-from ..config import get_settings
 from ..models import Payment
 from .base import CreateResult, PaymentError, PaymentProvider, VerifyResult
 
@@ -14,9 +13,8 @@ from .base import CreateResult, PaymentError, PaymentProvider, VerifyResult
 class NatCashProvider(PaymentProvider):
     name = "natcash"
 
-    def __init__(self):
-        s = get_settings()
-        self.url, self.key, self.secret = s.natcash_api_url, s.natcash_api_key, s.natcash_secret
+    def __init__(self, cfg: dict):
+        self.url, self.key, self.secret = cfg.get("api_url") or "", cfg.get("api_key") or "", cfg.get("secret") or ""
 
     def is_configured(self) -> bool:
         return bool(self.url and self.key and self.secret)

@@ -42,6 +42,10 @@ class PaymentProvider(ABC):
     @abstractmethod
     def verify(self, payment: Payment, params: dict) -> VerifyResult: ...
 
+    def test(self) -> str:
+        """Teste la connexion au fournisseur (identifiants)."""
+        raise PaymentError("Test non disponible pour ce fournisseur")
+
     def order_from_params(self, params: dict) -> str | None:
         """Retrouve l'identifiant de commande à partir des paramètres de retour."""
         return params.get("order") or params.get("orderId")

@@ -18,6 +18,7 @@ const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/resellers', key: 'resellers', icon: 'reseller', roles: ['admin', 'operator'] },
   { to: '/payments', key: 'payments', icon: 'pay', roles: ['admin', 'operator'] },
   { to: '/portal', key: 'portal', icon: 'portal', roles: ['admin'] },
+  { to: '/integrations', key: 'integrations', icon: 'plug', roles: ['admin'] },
   { to: '/users', key: 'users', icon: 'users', roles: ['admin'] },
   { to: '/settings', key: 'settings', icon: 'settings' },
 ]

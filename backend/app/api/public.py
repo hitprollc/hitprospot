@@ -4,11 +4,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
 from ..db import get_db
 from ..models import Payment, Plan, Router, Voucher
 from ..payments.base import PaymentError
 from ..payments.registry import enabled_providers, get_provider
+from ..services import integrations
 from ..services.payments import create_payment, fulfill
 from ..services.portal import MIKROTIK_PAGES, login_url, plan_summary, preview, render_page
 from ..services.ratelimit import Limiter
@@ -77,9 +77,9 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
         raise HTTPException(400, "Choix invalide")
     currency = "HTG" if provider in ("moncash", "natcash") else get_setting(db, "currency")["default"]
     pay = create_payment(db, provider, plan, r, currency, phone[:40])
-    prov = get_provider(provider)
+    prov = get_provider(provider, db)
     try:
-        res = prov.create(pay, f"{get_settings().public_url}/api/public/payments/{provider}/return")
+        res = prov.create(pay, f"{integrations.public_url(db)}/api/public/payments/{provider}/return")
     except PaymentError as e:
         pay.raw = {"error": str(e)}
         db.commit()
@@ -91,7 +91,7 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
 
 @router.get("/api/public/payments/{provider}/return")
 def payment_return(provider: str, request: Request, db: Session = Depends(get_db)):
-    prov = get_provider(provider)
+    prov = get_provider(provider, db)
     if not prov:
         raise HTTPException(404)
     params = dict(request.query_params)

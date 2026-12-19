@@ -77,17 +77,34 @@ Ouvrez ensuite l'URL affichée et connectez-vous avec l'administrateur.
 3. Supprimez le routeur « hAP ax² Démo » dans **Routeurs** (ses codes et ventes fictives partent avec lui).
 4. Ajoutez votre vrai routeur (voir [MIKROTIK.md](MIKROTIK.md)).
 
-## 5. Activer MonCash
+## 5. Configurer les intégrations (MonCash, NatCash, WireGuard, URL publique)
+
+Toutes les clés API se règlent dans le tableau de bord : **Intégrations** (réservé aux administrateurs).
+Les secrets sont chiffrés en base et ne sont jamais réaffichés (seuls les 4 derniers caractères).
+Chaque champ indique son origine : *Tableau de bord*, *Fichier .env* ou *Non défini* ;
+la valeur du tableau de bord est prioritaire, **Effacer** revient à celle du `.env`.
+
+### MonCash
 
 1. Ouvrez un compte marchand MonCash Business (Digicel) et récupérez *Client ID* et *Client Secret*.
-2. Dans le portail marchand, URL de retour : `https://VOTRE_DOMAINE/api/public/payments/moncash/return`.
-3. Dans `.env` : `HPS_MONCASH_CLIENT_ID`, `HPS_MONCASH_CLIENT_SECRET`, `HPS_MONCASH_MODE=sandbox`
-   (tests) puis `live`.
-4. `docker compose up -d`, puis **Portail captif** → activer « Achat en ligne » et MonCash.
-5. Testez en sandbox avant de passer en `live`.
+2. Dans le portail marchand, déclarez l'URL de retour affichée dans **Intégrations > MonCash**
+   (`https://VOTRE_DOMAINE/api/public/payments/moncash/return`).
+3. **Intégrations > MonCash** : mode `sandbox`, Client ID, Client Secret → **Enregistrer**,
+   puis **Tester la connexion** (demande un jeton à MonCash).
+4. **Portail captif** → activer « Achat en ligne » et MonCash. Faites un achat test en sandbox,
+   puis passez le mode à `live`.
 
-NatCash : Natcom fournit l'accès API après contrat marchand. Le point d'intégration est
-`backend/app/payments/natcash.py` (méthodes `create` et `verify`).
+### NatCash
+
+Natcom fournit l'URL de l'API, la clé et le secret après signature du contrat marchand : saisissez-les
+dans **Intégrations > NatCash**. Le dialogue avec l'API NatCash reste à finaliser avec leur
+documentation (`backend/app/payments/natcash.py`, méthodes `create`, `verify` et `test`).
+
+### WireGuard et URL publique
+
+`install.sh` remplit automatiquement ces valeurs dans `.env`. Modifiez-les dans **Intégrations** si
+vous changez de domaine ou d'adresse IP : les nouveaux scripts de provisionnement des routeurs les
+utilisent immédiatement.
 
 ## 6. Mettre à jour depuis GitHub
 

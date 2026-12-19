@@ -18,6 +18,7 @@ import Payments from './pages/Payments'
 import Portal from './pages/Portal'
 import Settings from './pages/Settings'
 import Users from './pages/Users'
+import Integrations from './pages/Integrations'
 
 function Protected() {
   const { user, loading } = useAuth()
@@ -48,6 +49,7 @@ export default function App() {
                 <Route path="portal" element={<Portal />} />
                 <Route path="settings" element={<Settings />} />
                 <Route path="users" element={<Users />} />
+                <Route path="integrations" element={<Integrations />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
