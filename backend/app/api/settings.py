@@ -6,6 +6,7 @@ from ..db import get_db
 from ..deps import admin_only, any_user
 from ..models import User
 from ..payments.registry import PROVIDERS, get_provider
+from ..services import integrations
 from ..services.audit import audit
 from ..services.settings_store import DEFAULTS, all_settings, set_setting
 
@@ -15,15 +16,16 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 @router.get("")
 def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
     s = get_settings()
+    wg = integrations.get(db, "wireguard")
     return {
         **all_settings(db),
         "system": {
             "demo_mode": s.demo_mode,
-            "public_url": s.public_url,
-            "wg_configured": bool(s.wg_server_public_key and s.wg_endpoint),
-            "wg_endpoint": s.wg_endpoint,
+            "public_url": integrations.public_url(db),
+            "wg_configured": bool(wg["server_public_key"] and wg["endpoint"]),
+            "wg_endpoint": wg["endpoint"],
             "wg_network": s.wg_network,
-            "providers": {n: get_provider(n).is_configured() for n in PROVIDERS},
+            "providers": {n: get_provider(n, db).is_configured() for n in PROVIDERS},
         },
     }
 

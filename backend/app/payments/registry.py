@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-
+from ..services import integrations
 from ..services.settings_store import get_setting
 from .base import PaymentProvider
 from .demo import DemoProvider
@@ -11,9 +11,13 @@ from .natcash import NatCashProvider
 PROVIDERS = {"moncash": MonCashProvider, "natcash": NatCashProvider, "demo": DemoProvider}
 
 
-def get_provider(name: str) -> PaymentProvider | None:
+def get_provider(name: str, db: Session) -> PaymentProvider | None:
+    """Instancie un fournisseur avec sa configuration (tableau de bord, sinon .env)."""
     cls = PROVIDERS.get(name)
-    return cls() if cls else None
+    if not cls:
+        return None
+    cfg = integrations.get(db, "general") if name == "demo" else integrations.get(db, name)
+    return cls(cfg)
 
 
 def enabled_providers(db: Session) -> list[str]:
@@ -22,6 +26,6 @@ def enabled_providers(db: Session) -> list[str]:
     for name in PROVIDERS:
         if name == "demo" and not get_settings().demo_mode:
             continue  # le paiement simulé n'est JAMAIS disponible hors mode démo
-        if cfg.get(f"{name}_enabled") and get_provider(name).is_configured():
+        if cfg.get(f"{name}_enabled") and get_provider(name, db).is_configured():
             out.append(name)
     return out

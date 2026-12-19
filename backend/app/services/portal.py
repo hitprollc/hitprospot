@@ -9,8 +9,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
 from ..models import Plan, Router
+from . import integrations
 from .settings_store import get_setting
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.dirname(__file__)), "templates")
@@ -67,7 +67,7 @@ def context(db: Session, router: Router) -> dict:
     plans = db.execute(
         select(Plan).where(Plan.is_active.is_(True), Plan.is_public.is_(True)).order_by(Plan.sort_order, Plan.price_htg)
     ).scalars().all()
-    base = get_settings().public_url.rstrip("/")
+    base = integrations.public_url(db)
     return {
         "portal": portal,
         "router_label": router.site.name if router.site else "",

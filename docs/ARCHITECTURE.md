@@ -79,7 +79,7 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `sales` | Une vente par voucher (canal, montants HTG / USD, commission, paiement) |
 | `resellers` | Commission %, solde dû |
 | `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |
-| `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) |
+| `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
 | `audit_logs` | Journal des actions sensibles |
 | `demo_state` | État du routeur simulé |
 
@@ -92,5 +92,8 @@ ventes passées. Un forfait déjà utilisé n'est jamais supprimé, il est archi
   dédié accepté uniquement depuis `10.66.0.1`. Rien n'est exposé sur Internet côté MikroTik.
 * Secrets des routeurs (mot de passe API, clé privée WireGuard) chiffrés en base avec une clé
   dérivée de `HPS_SECRET_KEY`.
+* Clés API des intégrations saisies dans le tableau de bord : chiffrées en base, jamais renvoyées
+  par l'API (seul un indice `••••1234` est affiché), modifiables par les administrateurs uniquement ;
+  le journal d'audit enregistre quels champs ont changé, jamais leur valeur.
 * Le fournisseur de paiement « démo » est désactivé d'office hors mode démonstration.
 * Limitation des tentatives de connexion (8 / 10 min) et des achats (20 / 10 min par IP).

@@ -16,7 +16,7 @@ from ..mikrotik.scripts import hotspot_setup_script, provisioning_script
 from ..models import Plan, Router, RouterDriver, User
 from ..schemas import HotspotScriptIn, RouterIn, RouterOut
 from ..security import decrypt_secret, encrypt_secret
-from ..services import wireguard
+from ..services import integrations, wireguard
 from ..services.audit import audit
 from ..services.sync import sync_router
 from ..services.vouchers import sync_plan_to_router
@@ -126,8 +126,9 @@ def provisioning(router_id: int, db: Session = Depends(get_db), me: User = Depen
     if r.driver != RouterDriver.routeros:
         raise HTTPException(400, "Le routeur de démonstration n'a pas besoin de provisionnement")
     s = get_settings()
-    if not s.wg_server_public_key or not s.wg_endpoint:
-        raise HTTPException(400, "Configurez HPS_WG_SERVER_PUBLIC_KEY et HPS_WG_ENDPOINT dans .env")
+    wg = integrations.get(db, "wireguard")
+    if not wg["server_public_key"] or not wg["endpoint"]:
+        raise HTTPException(400, "WireGuard : renseignez la clé publique et l'adresse du VPS dans Intégrations")
     audit(db, me, "provisioning_download", "router", r.id)
     db.commit()
     return provisioning_script(
@@ -135,9 +136,9 @@ def provisioning(router_id: int, db: Session = Depends(get_db), me: User = Depen
         router_wg_private_key=decrypt_secret(r.wg_private_key_enc),
         router_wg_ip=r.wg_ip,
         wg_prefix=ipaddress.ip_network(s.wg_network).prefixlen,
-        server_public_key=s.wg_server_public_key,
-        server_endpoint=s.wg_endpoint,
-        server_port=s.wg_port,
+        server_public_key=wg["server_public_key"],
+        server_endpoint=wg["endpoint"],
+        server_port=wg["port"],
         server_wg_ip=s.wg_server_ip,
         wg_network=s.wg_network,
         api_username=r.api_username,
@@ -149,7 +150,7 @@ def provisioning(router_id: int, db: Session = Depends(get_db), me: User = Depen
 @router.post("/{router_id}/hotspot.rsc", response_class=PlainTextResponse)
 def hotspot_script(router_id: int, data: HotspotScriptIn, db: Session = Depends(get_db), _: User = Depends(admin_only)):
     r = _get(db, router_id)
-    host = get_settings().public_url.split("://", 1)[-1].split("/")[0].split(":")[0]
+    host = integrations.public_url(db).split("://", 1)[-1].split("/")[0].split(":")[0]
     return hotspot_setup_script(
         lan_interface=data.lan_interface,
         wan_interface=data.wan_interface,
@@ -166,7 +167,7 @@ def hotspot_script(router_id: int, data: HotspotScriptIn, db: Session = Depends(
 def push_portal(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
     """Le routeur télécharge lui-même les pages du portail depuis le VPS (/tool fetch)."""
     r = _get(db, router_id)
-    base = get_settings().public_url.rstrip("/")
+    base = integrations.public_url(db)
     done, errors = [], []
     try:
         drv = get_driver(db, r)

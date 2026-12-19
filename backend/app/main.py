@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import auth, dashboard, payments, plans, public, resellers, routers, sales, sessions, settings, sites, users, vouchers
+from .api import auth, dashboard, integrations, payments, plans, public, resellers, routers, sales, sessions, settings, sites, users, vouchers
 from .config import get_settings
 from .db import SessionLocal
 from .seed import ensure_admin, seed_demo
@@ -18,7 +18,7 @@ app = FastAPI(title="HitProSpot API", version="1.0.0", docs_url="/api/docs", ope
 if s.cors_list:
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-for m in (auth, users, sites, routers, plans, vouchers, sessions, sales, resellers, payments, dashboard, settings, public):
+for m in (auth, users, sites, routers, plans, vouchers, sessions, sales, resellers, payments, dashboard, settings, integrations, public):
     app.include_router(m.router)
 
 
