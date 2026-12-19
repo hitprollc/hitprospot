@@ -1,0 +1,4 @@
+<div class="brand">
+  {% if portal.logo_url %}<img src="{{ portal.logo_url }}" alt="">{% else %}<div class="logo">{{ portal.title[:1] }}</div>{% endif %}
+  <div><h1>{{ portal.title }}</h1>{% if router_label %}<div style="font-size:12px;color:#64748b">{{ router_label }}</div>{% endif %}</div>
+</div>

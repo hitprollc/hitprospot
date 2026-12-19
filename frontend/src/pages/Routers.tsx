@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import { api, download } from '../lib/api'
+import { useI18n } from '../lib/i18n'
+import { useFetch } from '../lib/useFetch'
+import { dateTime, duration } from '../lib/format'
+import { Badge, Button, Card, Dot, Field, Input, Modal, PageHeader, Select, Toggle, useToast } from '../components/ui'
+import { Icon } from '../components/icons'
+import { useAuth } from '../lib/auth'
+
+const EMPTY = { name: '', site_id: null as number | null, driver: 'routeros', host: '', port: 443, use_tls: true, api_username: 'hitprospot', api_password: '', hotspot_server: 'hps-hotspot', hotspot_dns_name: 'wifi.hitprospot.local', timezone: 'America/Port-au-Prince', is_enabled: true, portal: {} }
+
+export default function Routers() {
+  const { t, lang } = useI18n()
+  const toast = useToast()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const { data: routers, reload } = useFetch<any[]>('/api/routers', [], 20000)
+  const { data: sites } = useFetch<any[]>('/api/sites')
+  const { data: settings } = useFetch<any>('/api/settings')
+  const [form, setForm] = useState<any | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [hs, setHs] = useState<any | null>(null)
+
+  const save = async () => {
+    try {
+      const body = { ...form, api_password: form.api_password || null }
+      if (form.id) await api(`/api/routers/${form.id}`, { method: 'PUT', body })
+      else await api('/api/routers', { body })
+      toast(t('saved')); setForm(null); reload()
+    } catch (e: any) { toast(e.message, 'err') }
+  }
+  const act = async (id: number, action: string, label: string) => {
+    setBusy(`${id}-${action}`)
+    try {
+      const r = await api<any>(`/api/routers/${id}/${action}`, { method: 'POST' })
+      if (action === 'test') toast(r.ok ? `OK · ${r.info.identity} · RouterOS ${r.info.version} · ${r.clock.date} ${r.clock.time}` : r.error, r.ok ? 'ok' : 'err')
+      else if (action === 'sync') toast(r.error || `${label} : +${r.activated} / -${r.expired + r.removed}`, r.error ? 'err' : 'ok')
+      else if (action === 'push-portal') toast(r.errors.length ? r.errors.join(' · ') : `${label} : ${r.pushed.join(', ')}`, r.errors.length ? 'err' : 'ok')
+      else { const errs = Object.entries(r.results).filter(([, v]) => v); toast(errs.length ? errs.map(([k, v]) => `${k}: ${v}`).join(' · ') : label, errs.length ? 'err' : 'ok') }
+      reload()
+    } catch (e: any) { toast(e.message, 'err') }
+    setBusy(null)
+  }
+  const remove = async (id: number) => {
+    if (!confirm(t('confirm_delete'))) return
+    await api(`/api/routers/${id}`, { method: 'DELETE' }); reload()
+  }
+
+  return (
+    <>
+      <PageHeader title={t('routers')} actions={isAdmin && <Button onClick={() => setForm({ ...EMPTY })}><Icon name="plus" className="h-4 w-4" />{t('add')}</Button>} />
+      {settings && !settings.system.wg_configured && <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('wg_missing')}</div>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {routers?.map((r) => (
+          <Card key={r.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-base font-semibold"><Dot on={r.online} />{r.name}{r.driver === 'demo' && <Badge color="amber">démo</Badge>}{!r.is_enabled && <Badge>off</Badge>}</div>
+                <div className="mt-1 text-xs text-slate-500">{sites?.find((s) => s.id === r.site_id)?.name || '—'} · {r.driver === 'routeros' ? `${r.host}:${r.port}` : t('driver_demo')}</div>
+              </div>
+              <Badge color={r.online ? 'green' : 'gray'}>{r.online ? t('online') : t('offline')}</Badge>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
+              <div><div className="text-xs text-slate-500">{t('online_clients')}</div><div className="font-semibold">{r.stats?.active_count ?? '—'}</div></div>
+              <div><div className="text-xs text-slate-500">{t('cpu')}</div><div className="font-semibold">{r.stats?.cpu_load != null ? `${r.stats.cpu_load}%` : '—'}</div></div>
+              <div><div className="text-xs text-slate-500">{t('version')}</div><div className="truncate font-semibold">{r.stats?.version || '—'}</div></div>
+              <div><div className="text-xs text-slate-500">{t('uptime')}</div><div className="font-semibold">{duration(r.stats?.uptime_seconds || 0)}</div></div>
+              <div><div className="text-xs text-slate-500">{t('wg_ip')}</div><div className="font-semibold">{r.wg_ip || '—'}</div></div>
+              <div><div className="text-xs text-slate-500">{t('last_seen')}</div><div className="font-semibold">{dateTime(r.last_seen_at, lang)}</div></div>
+            </div>
+            {r.last_error && <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{r.last_error}</div>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" loading={busy === `${r.id}-test`} onClick={() => act(r.id, 'test', t('test'))}>{t('test')}</Button>
+              <Button size="sm" variant="secondary" loading={busy === `${r.id}-sync`} onClick={() => act(r.id, 'sync', t('sync'))}>{t('sync')}</Button>
+              <Button size="sm" variant="secondary" loading={busy === `${r.id}-sync-plans`} onClick={() => act(r.id, 'sync-plans', t('sync_plans'))}>{t('sync_plans')}</Button>
+              <Button size="sm" variant="secondary" loading={busy === `${r.id}-push-portal`} onClick={() => act(r.id, 'push-portal', t('push_portal'))}>{t('push_portal')}</Button>
+              {isAdmin && r.driver === 'routeros' && <>
+                <Button size="sm" variant="secondary" onClick={() => download(`/api/routers/${r.id}/provisioning.rsc`, `hitprospot-${r.id}-wireguard.rsc`).catch((e) => toast(e.message, 'err'))}>{t('provisioning')}</Button>
+                <Button size="sm" variant="secondary" onClick={() => setHs({ router: r, lan_interface: 'ether2', wan_interface: 'ether1', network_cidr: '10.10.0.0/22', gateway_ip: '10.10.0.1', pool_range: '10.10.0.10-10.10.3.250' })}>{t('hotspot_script')}</Button>
+              </>}
+              {isAdmin && <Button size="sm" variant="ghost" onClick={() => setForm({ ...EMPTY, ...r, api_password: '' })}>{t('edit')}</Button>}
+              {isAdmin && <Button size="sm" variant="dangerGhost" onClick={() => remove(r.id)}>{t('delete')}</Button>}
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {routers && routers.some((r) => r.driver === 'routeros') && (
+        <Card title={t('setup_steps')} className="mt-6">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+            <li>{lang === 'en' ? 'Update the hAP ax² to the latest RouterOS v7 (System > Packages > Check for updates).' : lang === 'ht' ? 'Mete hAP ax² la ajou ak dènye RouterOS v7 (System > Packages > Check for updates).' : 'Mettez le hAP ax² à jour en RouterOS v7 récent (System > Packages > Check for updates).'}</li>
+            <li>{lang === 'en' ? 'Download the provisioning script and paste it in Winbox > New Terminal: it creates the WireGuard tunnel to the VPS and the API user.' : lang === 'ht' ? 'Telechaje script konfigirasyon an epi kole l nan Winbox > New Terminal : li kreye tinèl WireGuard la ak itilizatè API a.' : 'Téléchargez le script de provisionnement et collez-le dans Winbox > New Terminal : il crée le tunnel WireGuard vers le VPS et l’utilisateur API.'}</li>
+            <li>{lang === 'en' ? 'Generate the hotspot script for the port connected to the TP-Link EAP225, then paste it.' : lang === 'ht' ? 'Jenere script hotspot la pou pò ki konekte ak TP-Link EAP225 la, epi kole l.' : 'Générez le script hotspot pour le port relié au TP-Link EAP225, puis collez-le.'}</li>
+            <li>{lang === 'en' ? 'Click Test, then Push plans and Install portal.' : lang === 'ht' ? 'Klike Teste, apre sa Voye fòfè yo ak Enstale pòtay la.' : 'Cliquez sur Tester, puis Envoyer les forfaits et Installer le portail.'}</li>
+          </ol>
+        </Card>
+      )}
+
+      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? t('edit') : t('add')}>
+        {form && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('name')} className="sm:col-span-2"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label={t('site')}><Select value={form.site_id ?? ''} onChange={(e) => setForm({ ...form, site_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">{t('none')}</option>{sites?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+            <Field label={t('driver')}><Select disabled={!!form.id} value={form.driver} onChange={(e) => setForm({ ...form, driver: e.target.value })}>
+              <option value="routeros">{t('driver_routeros')}</option><option value="demo">{t('driver_demo')}</option></Select></Field>
+            {form.driver === 'routeros' && <>
+              <Field label={t('host')} hint={t('host_hint')}><Input value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} placeholder={form.wg_ip || '10.66.0.x'} /></Field>
+              <Field label="Port"><Input type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} /></Field>
+              <Field label={t('api_user')}><Input value={form.api_username} onChange={(e) => setForm({ ...form, api_username: e.target.value })} /></Field>
+              <Field label={t('password')} hint={t('api_password_hint')}><Input type="password" value={form.api_password} onChange={(e) => setForm({ ...form, api_password: e.target.value })} /></Field>
+            </>}
+            <Field label={t('hotspot_server')}><Input value={form.hotspot_server} onChange={(e) => setForm({ ...form, hotspot_server: e.target.value })} /></Field>
+            <Field label={t('dns_name')}><Input value={form.hotspot_dns_name} onChange={(e) => setForm({ ...form, hotspot_dns_name: e.target.value })} /></Field>
+            <Field label={t('timezone')}><Input value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></Field>
+            <div className="flex flex-col justify-end gap-2">
+              {form.driver === 'routeros' && <Toggle checked={form.use_tls} onChange={(v) => setForm({ ...form, use_tls: v })} label="HTTPS (www-ssl)" />}
+              <Toggle checked={form.is_enabled} onChange={(v) => setForm({ ...form, is_enabled: v })} label={t('active')} />
+            </div>
+            <div className="flex justify-end gap-2 sm:col-span-2"><Button variant="secondary" onClick={() => setForm(null)}>{t('cancel')}</Button><Button onClick={save}>{t('save')}</Button></div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!hs} onClose={() => setHs(null)} title={`${t('hotspot_script')} · ${hs?.router?.name}`}>
+        {hs && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('lan_if')}><Input value={hs.lan_interface} onChange={(e) => setHs({ ...hs, lan_interface: e.target.value })} /></Field>
+            <Field label={t('wan_if')}><Input value={hs.wan_interface} onChange={(e) => setHs({ ...hs, wan_interface: e.target.value })} /></Field>
+            <Field label={t('network')}><Input value={hs.network_cidr} onChange={(e) => setHs({ ...hs, network_cidr: e.target.value })} /></Field>
+            <Field label={t('gateway')}><Input value={hs.gateway_ip} onChange={(e) => setHs({ ...hs, gateway_ip: e.target.value })} /></Field>
+            <Field label={t('pool')} className="sm:col-span-2"><Input value={hs.pool_range} onChange={(e) => setHs({ ...hs, pool_range: e.target.value })} /></Field>
+            <div className="flex justify-end sm:col-span-2">
+              <Button onClick={() => { const { router, ...body } = hs; download(`/api/routers/${router.id}/hotspot.rsc`, `hitprospot-${router.id}-hotspot.rsc`, body).catch((e) => toast(e.message, 'err')) }}>{t('download_script')}</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  )
+}

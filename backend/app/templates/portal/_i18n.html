@@ -1,0 +1,20 @@
+<script>
+var HPS_T={
+fr:{code:"Code Wi-Fi",password:"Mot de passe",connect:"Se connecter",plans:"Nos forfaits",buy:"Acheter un code en ligne",devices:"appareil(s)",
+ connected:"Vous êtes connecté",logout:"Se déconnecter",time_left:"Temps restant",data_left:"Données restantes",uptime:"Durée de connexion",down:"Téléchargé",up:"Envoyé",
+ bye:"Vous êtes déconnecté. À bientôt !",again:"Se reconnecter",error:"Une erreur est survenue",support:"Assistance",continue_:"Continuer la navigation",ip:"Adresse IP"},
+en:{code:"Wi-Fi code",password:"Password",connect:"Connect",plans:"Our plans",buy:"Buy a code online",devices:"device(s)",
+ connected:"You are connected",logout:"Log out",time_left:"Time left",data_left:"Data left",uptime:"Session time",down:"Downloaded",up:"Uploaded",
+ bye:"You are logged out. See you soon!",again:"Log in again",error:"An error occurred",support:"Support",continue_:"Continue browsing",ip:"IP address"},
+ht:{code:"Kòd Wi-Fi",password:"Modpas",connect:"Konekte",plans:"Fòfè nou yo",buy:"Achte yon kòd sou entènèt",devices:"aparèy",
+ connected:"Ou konekte",logout:"Dekonekte",time_left:"Tan ki rete",data_left:"Done ki rete",uptime:"Tan koneksyon",down:"Telechaje",up:"Voye",
+ bye:"Ou dekonekte. A pi ta !",again:"Rekonekte",error:"Gen yon erè ki fèt",support:"Sipò",continue_:"Kontinye navige",ip:"Adrès IP"}};
+var HPS_W={{ portal.welcome | tojson }};
+function hpsLang(l){if(!HPS_T[l])l="{{ portal.default_language }}";try{localStorage.setItem("hps_lang",l)}catch(e){}
+document.documentElement.lang=l;var els=document.querySelectorAll("[data-t]");for(var i=0;i<els.length;i++){var k=els[i].getAttribute("data-t");
+if(HPS_T[l][k])els[i].textContent=HPS_T[l][k]}var w=document.getElementById("welcome");if(w&&HPS_W[l])w.textContent=HPS_W[l];
+var b=document.querySelectorAll(".langs button");for(var j=0;j<b.length;j++)b[j].className=b[j].getAttribute("data-l")==l?"on":""}
+document.addEventListener("DOMContentLoaded",function(){var l;try{l=localStorage.getItem("hps_lang")}catch(e){}
+if(!l){var n=(navigator.language||"fr").slice(0,2);l=HPS_T[n]?n:"{{ portal.default_language }}"}hpsLang(l);
+var b=document.querySelectorAll(".langs button");for(var j=0;j<b.length;j++)b[j].addEventListener("click",function(){hpsLang(this.getAttribute("data-l"))})});
+</script>

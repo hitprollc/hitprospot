@@ -1,0 +1,36 @@
+from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db import get_db
+from ..deps import admin_only, any_user
+from ..models import User
+from ..payments.registry import PROVIDERS, get_provider
+from ..services.audit import audit
+from ..services.settings_store import DEFAULTS, all_settings, set_setting
+
+router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+
+@router.get("")
+def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
+    s = get_settings()
+    return {
+        **all_settings(db),
+        "system": {
+            "demo_mode": s.demo_mode,
+            "public_url": s.public_url,
+            "wg_configured": bool(s.wg_server_public_key and s.wg_endpoint),
+            "wg_endpoint": s.wg_endpoint,
+            "wg_network": s.wg_network,
+            "providers": {n: get_provider(n).is_configured() for n in PROVIDERS},
+        },
+    }
+
+
+@router.put("/{key}")
+def write_setting(key: str, value: dict = Body(...), db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    if key not in DEFAULTS:
+        raise HTTPException(404, "Paramètre inconnu")
+    audit(db, me, "settings", "setting", key)
+    return set_setting(db, key, value)

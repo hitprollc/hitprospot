@@ -1,0 +1,274 @@
+"""Routeur simulé pour le mode démonstration.
+
+Reproduit le comportement du hotspot MikroTik : profils, utilisateurs, sessions actives,
+script d'expiration (simulé), quota et temps cumulé. Les clients "se connectent"
+aléatoirement avec les codes générés pour rendre le tableau de bord vivant.
+L'état est stocké en base (table demo_state) pour être partagé entre API et worker.
+"""
+from __future__ import annotations
+
+import random
+import time
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from ..models import DemoState
+from .base import (
+    ActiveSession,
+    HotspotUser,
+    HotspotUserSpec,
+    ProfileSpec,
+    RouterDriverBase,
+    RouterError,
+)
+
+LOGIN_PROBABILITY_PER_MIN = 0.06  # chance qu'un code neuf soit utilisé chaque minute
+LOGOUT_PROBABILITY_PER_MIN = 0.03
+
+
+def _mac() -> str:
+    return ":".join(f"{random.randint(0, 255):02X}" for _ in range(6))
+
+
+class DemoDriver(RouterDriverBase):
+    def __init__(self, db: Session, router_id: int, router_name: str = "Demo"):
+        self.db = db
+        self.router_id = router_id
+        self.router_name = router_name
+        row = db.get(DemoState, router_id)
+        if not row:
+            row = DemoState(router_id=router_id, state={})
+            db.add(row)
+        self.row = row
+        st = row.state or {}
+        st.setdefault("profiles", {})
+        st.setdefault("users", {})
+        st.setdefault("active", {})
+        st.setdefault("boot", time.time() - 3 * 86400 - 4321)
+        st.setdefault("last_tick", time.time())
+        st.setdefault("seq", 1)
+        st.setdefault("files", {})
+        self.st = st
+
+    def _save(self) -> None:
+        self.row.state = self.st
+        flag_modified(self.row, "state")
+        self.db.commit()
+
+    # -- simulation ---------------------------------------------------------
+    def tick(self) -> None:
+        now = time.time()
+        elapsed = max(0.0, min(now - self.st["last_tick"], 3600))
+        self.st["last_tick"] = now
+        minutes = elapsed / 60
+        users, active, profiles = self.st["users"], self.st["active"], self.st["profiles"]
+
+        # trafic + temps de connexion
+        for sid, a in list(active.items()):
+            u = users.get(a["user"])
+            if not u:
+                active.pop(sid)
+                continue
+            rate = profiles.get(u["profile"], {}).get("down_bps", 2_000_000)
+            down = int(rate / 8 * elapsed * random.uniform(0.05, 0.35))
+            up = int(down * random.uniform(0.08, 0.2))
+            a["bytes_out"] += down
+            a["bytes_in"] += up
+            a["uptime"] += elapsed
+            u["bytes_out"] += down
+            u["bytes_in"] += up
+            u["uptime"] += elapsed
+            if random.random() < LOGOUT_PROBABILITY_PER_MIN * minutes:
+                active.pop(sid)
+
+        # limites natives (quota, temps cumulé) + expiration "scheduler"
+        for name, u in list(users.items()):
+            over_bytes = u["limit_bytes"] and (u["bytes_in"] + u["bytes_out"]) >= u["limit_bytes"]
+            over_up = u["limit_uptime"] and u["uptime"] >= u["limit_uptime"]
+            expired = u.get("exp_ts") and now >= u["exp_ts"]
+            if over_bytes or over_up:
+                self._drop_sessions(name)
+            if expired:
+                self._drop_sessions(name)
+                users.pop(name)
+
+        # nouvelles connexions
+        for name, u in users.items():
+            if u["disabled"]:
+                continue
+            fresh = "|first=" not in u["comment"]
+            sessions = [a for a in active.values() if a["user"] == name]
+            shared = profiles.get(u["profile"], {}).get("shared_users", 1)
+            limited = (u["limit_bytes"] and u["bytes_in"] + u["bytes_out"] >= u["limit_bytes"]) or (
+                u["limit_uptime"] and u["uptime"] >= u["limit_uptime"]
+            )
+            if limited or len(sessions) >= shared:
+                continue
+            p = LOGIN_PROBABILITY_PER_MIN * minutes * (1 if fresh else 4)
+            if random.random() < p:
+                self._login(name, u)
+
+    def _login(self, name: str, u: dict) -> None:
+        prof = self.st["profiles"].get(u["profile"], {})
+        if "|first=" not in u["comment"]:
+            first = datetime.now(timezone.utc)
+            u["comment"] += "|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
+            if prof.get("validity", 0):
+                exp = first + timedelta(seconds=prof["validity"])
+                u["exp_ts"] = exp.timestamp()
+                u["comment"] += "|exp=" + exp.strftime("%Y-%m-%d %H:%M:%S") + "|tz=UTC"
+        sid = f"*{self.st['seq']:X}"
+        self.st["seq"] += 1
+        mac = _mac()
+        u["mac"] = mac
+        self.st["active"][sid] = {
+            "user": name,
+            "address": f"10.10.{random.randint(0, 3)}.{random.randint(2, 254)}",
+            "mac": mac,
+            "uptime": 0,
+            "bytes_in": 0,
+            "bytes_out": 0,
+        }
+
+    def warm(self, n: int) -> None:
+        """Connecte immédiatement n codes neufs (rend la démo vivante dès le départ)."""
+        fresh = [k for k, u in self.st["users"].items() if "|first=" not in u["comment"] and not u["disabled"]]
+        for name in random.sample(fresh, min(n, len(fresh))):
+            self._login(name, self.st["users"][name])
+        self._save()
+
+    def _drop_sessions(self, name: str) -> None:
+        for sid in [k for k, a in self.st["active"].items() if a["user"] == name]:
+            self.st["active"].pop(sid)
+
+    # -- interface ------------------------------------------------------------
+    def system_info(self) -> dict:
+        self.tick()
+        self._save()
+        return {
+            "identity": f"{self.router_name} (démo)",
+            "version": "7.20 (simulé)",
+            "board": "hAP ax^2",
+            "uptime_seconds": int(time.time() - self.st["boot"]),
+            "cpu_load": random.randint(3, 25),
+            "free_memory": 800_000_000,
+            "total_memory": 1_073_741_824,
+        }
+
+    def clock(self) -> dict:
+        now = datetime.now(timezone.utc)
+        return {"date": now.strftime("%Y-%m-%d"), "time": now.strftime("%H:%M:%S"), "timezone": "UTC"}
+
+    def ensure_profile(self, spec: ProfileSpec) -> None:
+        down = spec.rate_limit.split("/")[-1]
+        mult = {"k": 1_000, "M": 1_000_000, "G": 1_000_000_000}
+        try:
+            bps = int(float(down[:-1]) * mult[down[-1]]) if down[-1] in mult else int(down)
+        except (ValueError, IndexError):
+            bps = 2_000_000
+        self.st["profiles"][spec.name] = {
+            "rate_limit": spec.rate_limit,
+            "shared_users": spec.shared_users,
+            "validity": spec.validity_seconds,
+            "down_bps": bps,
+        }
+        self._save()
+
+    def delete_profile(self, name: str) -> None:
+        self.st["profiles"].pop(name, None)
+        self._save()
+
+    def _add(self, spec: HotspotUserSpec) -> None:
+        if spec.name in self.st["users"]:
+            raise RouterError("failure: already have user with this name")
+        if spec.profile not in self.st["profiles"]:
+            raise RouterError(f"input does not match any value of profile ({spec.profile})")
+        self.st["users"][spec.name] = {
+            "password": spec.password,
+            "profile": spec.profile,
+            "comment": spec.comment,
+            "disabled": False,
+            "uptime": 0,
+            "bytes_in": 0,
+            "bytes_out": 0,
+            "limit_uptime": spec.limit_uptime_seconds,
+            "limit_bytes": spec.limit_bytes_total,
+            "mac": "",
+        }
+
+    def add_user(self, spec: HotspotUserSpec) -> None:
+        self._add(spec)
+        self._save()
+
+    def add_users(self, specs):
+        res = []
+        for s in specs:
+            try:
+                self._add(s)
+                res.append((s.name, None))
+            except RouterError as e:
+                res.append((s.name, str(e)))
+        self._save()
+        return res
+
+    def list_users(self) -> list[HotspotUser]:
+        self.tick()
+        self._save()
+        return [
+            HotspotUser(
+                id=name,
+                name=name,
+                profile=u["profile"],
+                comment=u["comment"],
+                disabled=u["disabled"],
+                uptime_seconds=int(u["uptime"]),
+                bytes_in=u["bytes_in"],
+                bytes_out=u["bytes_out"],
+                mac=u.get("mac", ""),
+            )
+            for name, u in self.st["users"].items()
+        ]
+
+    def remove_user(self, name: str) -> None:
+        self._drop_sessions(name)
+        self.st["users"].pop(name, None)
+        self._save()
+
+    def set_user_disabled(self, name: str, disabled: bool) -> None:
+        if name in self.st["users"]:
+            self.st["users"][name]["disabled"] = disabled
+            if disabled:
+                self._drop_sessions(name)
+        self._save()
+
+    def list_active(self) -> list[ActiveSession]:
+        self.tick()
+        self._save()
+        return [
+            ActiveSession(
+                id=sid,
+                user=a["user"],
+                address=a["address"],
+                mac=a["mac"],
+                uptime_seconds=int(a["uptime"]),
+                bytes_in=a["bytes_in"],
+                bytes_out=a["bytes_out"],
+                server="hps-hotspot",
+                login_by="http-chap",
+            )
+            for sid, a in self.st["active"].items()
+        ]
+
+    def kick(self, session_id: str) -> None:
+        self.st["active"].pop(session_id, None)
+        self._save()
+
+    def kick_user(self, name: str) -> None:
+        self._drop_sessions(name)
+        self._save()
+
+    def fetch_file(self, url: str, dst_path: str) -> None:
+        self.st["files"][dst_path] = {"url": url, "at": time.time()}
+        self._save()

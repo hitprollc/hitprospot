@@ -1,0 +1,285 @@
+"""Modèle de données HitProSpot.
+
+Principes :
+- Le VPS est la source de vérité pour le catalogue (forfaits, vouchers, ventes).
+- Le MikroTik est la source de vérité pour l'état réseau (sessions, expiration effective).
+- Le worker réconcilie les deux toutes les HPS_SYNC_INTERVAL_SECONDS.
+"""
+from __future__ import annotations
+
+import enum
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Role(str, enum.Enum):
+    admin = "admin"
+    operator = "operator"
+    reseller = "reseller"
+
+
+class RouterDriver(str, enum.Enum):
+    routeros = "routeros"  # vrai MikroTik RouterOS v7 (API REST)
+    demo = "demo"  # routeur simulé (mode démonstration)
+
+
+class VoucherStatus(str, enum.Enum):
+    new = "new"  # créé, pas encore utilisé
+    active = "active"  # première connexion faite, horloge d'expiration lancée
+    expired = "expired"  # durée / quota / temps épuisé
+    disabled = "disabled"  # désactivé manuellement
+    deleted = "deleted"  # supprimé du routeur
+
+
+class PaymentStatus(str, enum.Enum):
+    pending = "pending"
+    paid = "paid"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(255), default="")
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(Enum(Role, name="role"), default=Role.operator)
+    language: Mapped[str] = mapped_column(String(5), default="fr")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    reseller: Mapped[Reseller | None] = relationship(foreign_keys=[reseller_id])
+
+
+class Site(TimestampMixin, Base):
+    """Point de distribution Internet (un lieu physique, un ou plusieurs routeurs)."""
+
+    __tablename__ = "sites"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    location: Mapped[str] = mapped_column(String(255), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+    routers: Mapped[list[Router]] = relationship(back_populates="site")
+
+
+class Router(TimestampMixin, Base):
+    __tablename__ = "routers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    driver: Mapped[RouterDriver] = mapped_column(Enum(RouterDriver, name="router_driver"), default=RouterDriver.routeros)
+    # Connexion API (via le tunnel WireGuard : host = IP WireGuard du routeur)
+    host: Mapped[str] = mapped_column(String(255), default="")
+    port: Mapped[int] = mapped_column(Integer, default=443)
+    use_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    api_username: Mapped[str] = mapped_column(String(64), default="hitprospot")
+    api_password_enc: Mapped[str] = mapped_column(Text, default="")
+    # WireGuard
+    wg_ip: Mapped[str | None] = mapped_column(String(45), unique=True)
+    wg_public_key: Mapped[str] = mapped_column(String(64), default="")
+    wg_private_key_enc: Mapped[str] = mapped_column(Text, default="")
+    # Hotspot
+    hotspot_server: Mapped[str] = mapped_column(String(64), default="hps-hotspot")
+    hotspot_dns_name: Mapped[str] = mapped_column(String(255), default="wifi.hitprospot.local")
+    timezone: Mapped[str] = mapped_column(String(64), default="America/Port-au-Prince")
+    # État (rempli par le worker)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    online: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    stats: Mapped[dict] = mapped_column(JSON, default=dict)  # identity, version, cpu, uptime, active_count...
+    portal: Mapped[dict] = mapped_column(JSON, default=dict)  # surcharge du thème du portail captif
+
+    site: Mapped[Site | None] = relationship(back_populates="routers")
+
+
+class Plan(TimestampMixin, Base):
+    """Forfait : durée, quota, vitesse, appareils, prix."""
+
+    __tablename__ = "plans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)  # sert à nommer le profil MikroTik "hps-<code>"
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Durée de validité calendaire comptée depuis la 1re connexion (0 = illimitée)
+    validity_seconds: Mapped[int] = mapped_column(Integer, default=86400)
+    # Temps de connexion cumulé maximum (0 = illimité)
+    uptime_limit_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    # Quota de données total (0 = illimité)
+    data_limit_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    # Vitesse, format MikroTik ("512k", "2M", "10M")
+    rate_down: Mapped[str] = mapped_column(String(16), default="2M")
+    rate_up: Mapped[str] = mapped_column(String(16), default="1M")
+    shared_users: Mapped[int] = mapped_column(Integer, default=1)  # appareils simultanés par code
+    price_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    price_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_public: Mapped[bool] = mapped_column(Boolean, default=True)  # visible sur le portail / achat en ligne
+    color: Mapped[str] = mapped_column(String(16), default="#6366f1")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    @property
+    def profile_name(self) -> str:
+        return f"hps-{self.code}"
+
+
+class Reseller(TimestampMixin, Base):
+    __tablename__ = "resellers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    zone: Mapped[str] = mapped_column(String(120), default="")
+    commission_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=10)
+    balance_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # montant dû par le revendeur
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class VoucherBatch(Base):
+    __tablename__ = "voucher_batches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    prefix: Mapped[str] = mapped_column(String(10), default="")
+    code_length: Mapped[int] = mapped_column(Integer, default=6)
+    charset: Mapped[str] = mapped_column(String(16), default="digits")  # digits | upper | alnum
+    same_password: Mapped[bool] = mapped_column(Boolean, default=True)  # code = identifiant = mot de passe
+    note: Mapped[str] = mapped_column(String(255), default="")
+    pushed_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    plan: Mapped[Plan] = relationship()
+    router: Mapped[Router] = relationship()
+    reseller: Mapped[Reseller | None] = relationship()
+
+
+class Voucher(Base):
+    __tablename__ = "vouchers"
+    __table_args__ = (
+        UniqueConstraint("router_id", "code", name="uq_voucher_router_code"),
+        Index("ix_voucher_status_router", "status", "router_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32))
+    password: Mapped[str] = mapped_column(String(32))
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("voucher_batches.id", ondelete="SET NULL"), index=True)
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"), index=True)
+    status: Mapped[VoucherStatus] = mapped_column(Enum(VoucherStatus, name="voucher_status"), default=VoucherStatus.new)
+    price_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    price_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    pushed: Mapped[bool] = mapped_column(Boolean, default=False)  # présent sur le MikroTik
+    push_error: Mapped[str] = mapped_column(Text, default="")
+    first_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_mac: Mapped[str] = mapped_column(String(32), default="")
+    bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
+    bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
+    uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    plan: Mapped[Plan] = relationship()
+    router: Mapped[Router] = relationship()
+    reseller: Mapped[Reseller | None] = relationship()
+
+
+class Sale(Base):
+    """Une vente = un voucher activé (1re connexion) ou payé en ligne."""
+
+    __tablename__ = "sales"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), unique=True)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"), index=True)
+    channel: Mapped[str] = mapped_column(String(20), default="cash")  # cash | reseller | moncash | natcash | demo
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    commission_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    plan: Mapped[Plan | None] = relationship()
+    voucher: Mapped[Voucher | None] = relationship()
+    reseller: Mapped[Reseller | None] = relationship()
+    router: Mapped[Router | None] = relationship()
+
+
+class Payment(TimestampMixin, Base):
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20))  # moncash | natcash | demo
+    order_id: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[PaymentStatus] = mapped_column(Enum(PaymentStatus, name="payment_status"), default=PaymentStatus.pending)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="HTG")
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    payer_phone: Mapped[str] = mapped_column(String(40), default="")
+    provider_reference: Mapped[str] = mapped_column(String(128), default="")
+    raw: Mapped[dict] = mapped_column(JSON, default=dict)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    plan: Mapped[Plan] = relationship()
+    router: Mapped[Router] = relationship()
+    voucher: Mapped[Voucher | None] = relationship()
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(64))
+    entity: Mapped[str] = mapped_column(String(64), default="")
+    entity_id: Mapped[str] = mapped_column(String(64), default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class DemoState(Base):
+    """État du routeur simulé (partagé entre l'API et le worker)."""
+
+    __tablename__ = "demo_state"
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), primary_key=True)
+    state: Mapped[dict] = mapped_column(JSON, default=dict)

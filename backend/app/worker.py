@@ -1,0 +1,43 @@
+"""Worker de synchronisation : `python -m app.worker`."""
+import logging
+import signal
+import time
+
+from .config import get_settings
+from .db import SessionLocal
+from .services.sync import sync_all
+
+log = logging.getLogger("hitprospot.worker")
+running = True
+
+
+def _stop(*_):
+    global running
+    running = False
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    interval = get_settings().sync_interval_seconds
+    log.info("worker démarré (intervalle %ss)", interval)
+    while running:
+        started = time.time()
+        db = SessionLocal()
+        try:
+            for r in sync_all(db):
+                if r.get("error"):
+                    log.warning("%s: %s", r["router"], r["error"])
+                elif any(r.get(k) for k in ("activated", "expired", "removed", "pushed")):
+                    log.info("%s", r)
+        except Exception:
+            log.exception("cycle de synchronisation")
+        finally:
+            db.close()
+        while running and time.time() - started < interval:
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()

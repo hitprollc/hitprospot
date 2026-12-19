@@ -1,0 +1,7 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ portal.title }}</title>{% include "portal/_style.html" %}{% include "portal/_i18n.html" %}</head>
+<body><div class="card">{% include "portal/_brand.html" %}
+<p class="sub" data-t="error">Une erreur est survenue</p><div class="err">$(error)</div>
+<a class="btn" href="$(link-login)" data-t="again">Se reconnecter</a>
+{% include "portal/_langs.html" %}</div></body></html>

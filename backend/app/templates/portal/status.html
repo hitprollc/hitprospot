@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ portal.title }}</title>{% include "portal/_style.html" %}{% include "portal/_i18n.html" %}
+$(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)</head>
+<body><div class="card">{% include "portal/_brand.html" %}
+$(if login-by == 'trial')<p class="sub">Trial</p>$(endif)
+<h1 style="color:#16a34a;margin-bottom:12px" data-t="connected">Vous êtes connecté</h1>
+<div class="stat"><span data-t="code">Code</span><b>$(username)</b></div>
+<div class="stat"><span data-t="ip">Adresse IP</span><b>$(ip)</b></div>
+<div class="stat"><span data-t="uptime">Durée</span><b>$(uptime)</b></div>
+$(if session-time-left)<div class="stat"><span data-t="time_left">Temps restant</span><b>$(session-time-left)</b></div>$(endif)
+$(if remain-bytes-total)<div class="stat"><span data-t="data_left">Données restantes</span><b>$(remain-bytes-total-nice)</b></div>$(endif)
+<div class="stat"><span data-t="down">Téléchargé</span><b>$(bytes-out-nice)</b></div>
+<div class="stat"><span data-t="up">Envoyé</span><b>$(bytes-in-nice)</b></div>
+<form action="$(link-logout)" name="logout" method="post"><input type="hidden" name="erase-cookie" value="on"><button class="btn alt" type="submit" data-t="logout">Se déconnecter</button></form>
+{% include "portal/_langs.html" %}</div></body></html>

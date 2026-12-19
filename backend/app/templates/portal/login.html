@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{ portal.default_language }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="pragma" content="no-cache"><meta http-equiv="expires" content="-1">
+<title>{{ portal.title }}</title>{% include "portal/_style.html" %}{% include "portal/_i18n.html" %}</head>
+<body><div class="card">
+{% include "portal/_brand.html" %}
+<p class="sub" id="welcome">{{ portal.welcome[portal.default_language] }}</p>
+$(if error)<div class="err">$(error)</div>$(endif)
+$(if chap-id)
+<form name="sendin" action="$(link-login-only)" method="post" style="display:none">
+<input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="false">
+</form>
+$(endif)
+<form name="login" action="$(link-login-only)" method="post" onsubmit="return hpsSubmit()">
+<input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="false">
+<label for="u" data-t="code">Code Wi-Fi</label>
+<input id="u" name="username" value="$(username)" autocomplete="off" autocapitalize="characters" inputmode="{{ 'numeric' if numeric_codes else 'text' }}" required>
+<div id="pw" {% if portal.same_password %}style="display:none"{% endif %}><label for="p" data-t="password">Mot de passe</label>
+<input id="p" name="password" type="password" autocomplete="off"></div>
+<button class="btn" type="submit" data-t="connect">Se connecter</button>
+</form>
+{% if portal.online_payment and buy_url %}<a class="btn alt" href="{{ buy_url }}" data-t="buy">Acheter un code en ligne</a>{% endif %}
+{% if portal.show_plans and plans %}
+<h2 style="font-size:15px;margin-top:22px" data-t="plans">Nos forfaits</h2>
+<div class="plans">{% for p in plans %}<div class="plan" style="--c:{{ p.color }}"><b>{{ p.name }}</b><span>{{ p.summary }}</span><div class="pr">{{ p.price_label }}</div></div>{% endfor %}</div>
+{% endif %}
+{% include "portal/_langs.html" %}
+</div>
+<script>{% include "portal/_md5.js" %}
+function hpsSubmit(){var f=document.login;f.username.value=f.username.value.trim();
+{% if portal.same_password %}f.password.value=f.username.value;{% endif %}
+$(if chap-id)var s=document.sendin;s.username.value=f.username.value;s.password.value=hpsMd5('$(chap-id)'+f.password.value+'$(chap-challenge)');s.submit();return false;$(endif)
+return true}
+document.getElementById("u").focus();
+</script>
+</body></html>

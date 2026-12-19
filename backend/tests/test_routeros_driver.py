@@ -1,0 +1,46 @@
+import json
+
+import httpx
+
+from app.mikrotik.base import HotspotUserSpec, ProfileSpec
+from app.mikrotik.routeros import RouterOSDriver
+
+
+def make(handler):
+    d = RouterOSDriver("10.66.0.2", 443, "u", "p")
+    d.client = httpx.Client(transport=httpx.MockTransport(handler), auth=("u", "p"))
+    return d
+
+
+def test_add_user_and_profile():
+    calls = []
+
+    def h(req: httpx.Request):
+        calls.append((req.method, req.url.path, json.loads(req.content or b"null"), dict(req.url.params)))
+        if req.method == "GET":
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, json={".id": "*1"})
+
+    d = make(h)
+    d.ensure_profile(ProfileSpec("hps-1j", "1M/3M", 2, 86400, "script"))
+    d.add_user(HotspotUserSpec("123456", "123456", "hps-1j", "hps|v=1", limit_uptime_seconds=3600, limit_bytes_total=1000))
+    assert calls[0][:2] == ("GET", "/rest/ip/hotspot/user/profile") and calls[0][3] == {"name": "hps-1j"}
+    assert calls[1][0] == "PUT" and calls[1][2]["rate-limit"] == "1M/3M" and calls[1][2]["shared-users"] == "2"
+    body = calls[2][2]
+    assert calls[2][:2] == ("PUT", "/rest/ip/hotspot/user")
+    assert body["limit-uptime"] == "01:00:00" and body["limit-bytes-total"] == "1000" and body["profile"] == "hps-1j"
+
+
+def test_list_and_errors():
+    def h(req: httpx.Request):
+        if req.url.path.endswith("/ip/hotspot/active"):
+            return httpx.Response(200, json=[{".id": "*A", "user": "111", "address": "10.10.0.5", "mac-address": "AA:BB", "uptime": "1h2m3s", "bytes-in": "10", "bytes-out": "20"}])
+        if req.url.path.endswith("/ip/hotspot/user"):
+            return httpx.Response(400, json={"error": 400, "message": "Bad Request", "detail": "failure: already have user"})
+        return httpx.Response(404)
+
+    d = make(h)
+    a = d.list_active()[0]
+    assert a.uptime_seconds == 3723 and a.bytes_out == 20 and a.mac == "AA:BB"
+    res = d.add_users([HotspotUserSpec("1", "1", "p", "c")])
+    assert res[0][1] and "already have" in res[0][1]

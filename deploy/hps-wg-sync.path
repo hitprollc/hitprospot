@@ -1,0 +1,8 @@
+[Unit]
+Description=HitProSpot - surveille les pairs WireGuard
+
+[Path]
+PathChanged=/etc/hitprospot/wg/peers.conf
+
+[Install]
+WantedBy=multi-user.target

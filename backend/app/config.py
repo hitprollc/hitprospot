@@ -1,0 +1,50 @@
+"""Configuration HitProSpot, lue depuis les variables d'environnement (.env)."""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="HPS_", extra="ignore")
+
+    app_name: str = "HitProSpot"
+    env: str = "production"  # production | development | test
+    secret_key: str = "change-me-please-change-me-please-32b"
+    database_url: str = "postgresql+psycopg://hitprospot:hitprospot@db:5432/hitprospot"
+    public_url: str = "http://localhost:8080"  # URL publique du VPS (https://hotspot.exemple.com)
+    cors_origins: str = ""  # liste séparée par des virgules, vide = même origine
+
+    access_token_minutes: int = 60 * 12
+
+    # Mode démonstration : crée un routeur simulé et des données d'exemple au premier démarrage
+    demo_mode: bool = False
+
+    # WireGuard (côté VPS)
+    wg_interface: str = "wg0"
+    wg_server_public_key: str = ""
+    wg_endpoint: str = ""  # IP publique ou nom DNS du VPS
+    wg_port: int = 51820
+    wg_network: str = "10.66.0.0/24"
+    wg_server_ip: str = "10.66.0.1"
+    wg_peers_file: str = "/etc/hitprospot/wg/peers.conf"
+
+    # Synchronisation routeurs
+    sync_interval_seconds: int = 60
+    router_timeout_seconds: float = 10.0
+
+    # Paiements
+    moncash_mode: str = "sandbox"  # sandbox | live
+    moncash_client_id: str = ""
+    moncash_client_secret: str = ""
+    natcash_api_url: str = ""
+    natcash_api_key: str = ""
+    natcash_secret: str = ""
+
+    @property
+    def cors_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

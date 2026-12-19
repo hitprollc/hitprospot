@@ -1,0 +1,182 @@
+import ipaddress
+import secrets
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db import get_db
+from ..deps import admin_only, staff
+from ..mikrotik.base import RouterError
+from ..mikrotik.factory import get_driver
+from ..mikrotik.scripts import hotspot_setup_script, provisioning_script
+from ..models import Plan, Router, RouterDriver, User
+from ..schemas import HotspotScriptIn, RouterIn, RouterOut
+from ..security import decrypt_secret, encrypt_secret
+from ..services import wireguard
+from ..services.audit import audit
+from ..services.sync import sync_router
+from ..services.vouchers import sync_plan_to_router
+
+router = APIRouter(prefix="/api/routers", tags=["routers"])
+
+
+def _get(db: Session, router_id: int) -> Router:
+    r = db.get(Router, router_id)
+    if not r:
+        raise HTTPException(404, "Routeur introuvable")
+    return r
+
+
+@router.get("", response_model=list[RouterOut])
+def list_routers(db: Session = Depends(get_db), _: User = Depends(staff)):
+    return db.execute(select(Router).order_by(Router.name)).scalars().all()
+
+
+@router.get("/{router_id}", response_model=RouterOut)
+def get_router(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    return _get(db, router_id)
+
+
+@router.post("", response_model=RouterOut, status_code=201)
+def create_router(data: RouterIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    r = Router(**data.model_dump(exclude={"api_password"}))
+    r.api_password_enc = encrypt_secret(data.api_password or secrets.token_urlsafe(18))
+    if data.driver == RouterDriver.routeros:
+        priv, pub = wireguard.generate_keypair()
+        r.wg_private_key_enc, r.wg_public_key = encrypt_secret(priv), pub
+        r.wg_ip = wireguard.allocate_ip(db)
+        if not r.host:
+            r.host = r.wg_ip
+    db.add(r)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Ce nom de routeur existe déjà")
+    audit(db, me, "create", "router", r.id, name=r.name)
+    db.commit()
+    wireguard.write_peers_file(db)
+    if r.driver == RouterDriver.demo:
+        for p in db.execute(select(Plan).where(Plan.is_active.is_(True))).scalars():
+            sync_plan_to_router(db, p, r)
+    return r
+
+
+@router.put("/{router_id}", response_model=RouterOut)
+def update_router(router_id: int, data: RouterIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    for k, v in data.model_dump(exclude={"api_password", "driver"}).items():
+        setattr(r, k, v)
+    if not r.host and r.wg_ip:
+        r.host = r.wg_ip
+    if data.api_password:
+        r.api_password_enc = encrypt_secret(data.api_password)
+    audit(db, me, "update", "router", r.id)
+    db.commit()
+    return r
+
+
+@router.delete("/{router_id}", status_code=204)
+def delete_router(router_id: int, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    db.delete(r)
+    audit(db, me, "delete", "router", router_id, name=r.name)
+    db.commit()
+    wireguard.write_peers_file(db)
+
+
+@router.post("/{router_id}/test")
+def test_router(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    r = _get(db, router_id)
+    try:
+        drv = get_driver(db, r)
+        info = drv.system_info()
+        clock = drv.clock()
+        drv.close()
+        return {"ok": True, "info": info, "clock": clock}
+    except RouterError as e:
+        return {"ok": False, "error": str(e)}
+
+
+@router.post("/{router_id}/sync")
+def sync_now(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    return sync_router(db, _get(db, router_id))
+
+
+@router.post("/{router_id}/sync-plans")
+def sync_plans(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    r = _get(db, router_id)
+    out = {}
+    for p in db.execute(select(Plan).where(Plan.is_active.is_(True))).scalars():
+        try:
+            sync_plan_to_router(db, p, r)
+            out[p.code] = None
+        except RouterError as e:
+            out[p.code] = str(e)
+    return {"results": out}
+
+
+@router.get("/{router_id}/provisioning.rsc", response_class=PlainTextResponse)
+def provisioning(router_id: int, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    if r.driver != RouterDriver.routeros:
+        raise HTTPException(400, "Le routeur de démonstration n'a pas besoin de provisionnement")
+    s = get_settings()
+    if not s.wg_server_public_key or not s.wg_endpoint:
+        raise HTTPException(400, "Configurez HPS_WG_SERVER_PUBLIC_KEY et HPS_WG_ENDPOINT dans .env")
+    audit(db, me, "provisioning_download", "router", r.id)
+    db.commit()
+    return provisioning_script(
+        router_name=r.name,
+        router_wg_private_key=decrypt_secret(r.wg_private_key_enc),
+        router_wg_ip=r.wg_ip,
+        wg_prefix=ipaddress.ip_network(s.wg_network).prefixlen,
+        server_public_key=s.wg_server_public_key,
+        server_endpoint=s.wg_endpoint,
+        server_port=s.wg_port,
+        server_wg_ip=s.wg_server_ip,
+        wg_network=s.wg_network,
+        api_username=r.api_username,
+        api_password=decrypt_secret(r.api_password_enc),
+        timezone=r.timezone,
+    )
+
+
+@router.post("/{router_id}/hotspot.rsc", response_class=PlainTextResponse)
+def hotspot_script(router_id: int, data: HotspotScriptIn, db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    host = get_settings().public_url.split("://", 1)[-1].split("/")[0].split(":")[0]
+    return hotspot_setup_script(
+        lan_interface=data.lan_interface,
+        wan_interface=data.wan_interface,
+        network_cidr=data.network_cidr,
+        gateway_ip=data.gateway_ip,
+        pool_range=data.pool_range,
+        dns_name=r.hotspot_dns_name,
+        server_name=r.hotspot_server,
+        walled_garden_host=host,
+    )
+
+
+@router.post("/{router_id}/push-portal")
+def push_portal(router_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    """Le routeur télécharge lui-même les pages du portail depuis le VPS (/tool fetch)."""
+    r = _get(db, router_id)
+    base = get_settings().public_url.rstrip("/")
+    done, errors = [], []
+    try:
+        drv = get_driver(db, r)
+        for page in ("login.html", "alogin.html", "status.html", "logout.html", "error.html"):
+            try:
+                drv.fetch_file(f"{base}/portal/{r.id}/{page}", f"hotspot/{page}")
+                done.append(page)
+            except RouterError as e:
+                errors.append(f"{page}: {e}")
+        drv.close()
+    except RouterError as e:
+        errors.append(str(e))
+    return {"pushed": done, "errors": errors}
