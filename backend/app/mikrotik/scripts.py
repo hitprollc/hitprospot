@@ -141,6 +141,10 @@ def hotspot_setup_script(
 /ip hotspot add name={server_name} interface={lan_interface} address-pool=hps-pool profile=hps-profile addresses-per-mac=2 disabled=no
 /ip hotspot walled-garden add dst-host={walled_garden_host} comment="HitProSpot portail / paiement"
 /ip hotspot walled-garden add dst-host=*moncashbutton.digicelgroup.com comment="MonCash"
+# Paiements en ligne accessibles avant connexion (Stripe, PayPal, Cash App / Square)
+:foreach h in={{"*.stripe.com";"*.stripe.network";"*.paypal.com";"*.paypalobjects.com";"*.squareup.com";"*.squarecdn.com";"square.link";"*.cash.app"}} do={{
+  /ip hotspot walled-garden add dst-host=$h comment="HitProSpot paiement"
+}}
 
 :if ([:len [/ip firewall nat find comment="HitProSpot masquerade"]] = 0) do={{
   /ip firewall nat add chain=srcnat out-interface={wan_interface} action=masquerade comment="HitProSpot masquerade"

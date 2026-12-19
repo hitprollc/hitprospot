@@ -10,6 +10,10 @@ const SECTIONS: { name: string; title: string; test?: boolean }[] = [
   { name: 'general', title: 'sec_general' },
   { name: 'moncash', title: 'MonCash', test: true },
   { name: 'natcash', title: 'NatCash', test: true },
+  { name: 'stripe', title: 'Stripe', test: true },
+  { name: 'paypal', title: 'PayPal', test: true },
+  { name: 'cashapp', title: 'Cash App (Square)', test: true },
+  { name: 'zelle', title: 'Zelle', test: true },
   { name: 'wireguard', title: 'WireGuard' },
 ]
 
@@ -56,7 +60,7 @@ function Section({ name, title, test, data, onSaved, publicUrl }: { name: string
       {help !== `sec_${name}_help` && <p className="mb-4 text-xs text-slate-500">{help}{name === 'moncash' && <code className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">{publicUrl}/api/public/payments/moncash/return</code>}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {Object.entries(data).map(([k, e]) => (
-          <Field key={k} label={t(`f_${k}`)} className={e.kind === 'url' || e.secret || k === 'server_public_key' ? 'sm:col-span-2' : ''}>
+          <Field key={k} label={t(`f_${k}`)} className={e.kind === 'url' || e.secret || ['server_public_key', 'instructions', 'recipient'].includes(k) ? 'sm:col-span-2' : ''}>
             <div className="mb-1 flex items-center gap-2"><SourceBadge s={e.source} />{e.secret && e.is_set && <span className="font-mono text-xs text-slate-400">{e.hint}</span>}</div>
             {e.kind === 'choice' ? (
               <Select value={form[k] ?? ''} onChange={(ev) => setForm({ ...form, [k]: ev.target.value })}>{e.choices.map((c) => <option key={c}>{c}</option>)}</Select>

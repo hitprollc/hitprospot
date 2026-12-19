@@ -4,6 +4,8 @@ import { useI18n } from '../lib/i18n'
 import { useFetch } from '../lib/useFetch'
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Toggle, useToast } from '../components/ui'
 
+export const PROVIDER_LABEL: Record<string, string> = { moncash: 'MonCash', natcash: 'NatCash', stripe: 'Stripe (carte)', paypal: 'PayPal', cashapp: 'Cash App', zelle: 'Zelle', demo: 'Démo (test)' }
+
 export default function Portal() {
   const { t } = useI18n()
   const toast = useToast()
@@ -52,7 +54,7 @@ export default function Portal() {
             <div className="space-y-3">
               {Object.entries(settings.system.providers).filter(([n]) => n !== 'demo' || settings.system.demo_mode).map(([n, ok]: any) => (
                 <div key={n} className="flex items-center justify-between">
-                  <Toggle checked={!!pay[`${n}_enabled`]} onChange={(v) => setPay(`${n}_enabled`, v)} label={n === 'demo' ? 'Démo (test)' : n === 'moncash' ? 'MonCash' : 'NatCash'} />
+                  <Toggle checked={!!pay[`${n}_enabled`]} onChange={(v) => setPay(`${n}_enabled`, v)} label={PROVIDER_LABEL[n] || n} />
                   <span className={ok ? 'text-xs text-emerald-600' : 'text-xs text-slate-400'}>{ok ? t('configured') : t('not_configured')}</span>
                 </div>
               ))}

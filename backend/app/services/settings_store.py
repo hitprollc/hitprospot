@@ -35,7 +35,15 @@ DEFAULTS: dict[str, Any] = {
         "same_password": True,
     },
     "voucher": {"default_length": 6, "default_charset": "digits", "ticket_footer": "Merci / Mèsi !"},
-    "payments": {"moncash_enabled": False, "natcash_enabled": False, "demo_enabled": True},
+    "payments": {
+        "moncash_enabled": False,
+        "natcash_enabled": False,
+        "stripe_enabled": False,
+        "paypal_enabled": False,
+        "cashapp_enabled": False,
+        "zelle_enabled": False,
+        "demo_enabled": True,
+    },
 }
 
 

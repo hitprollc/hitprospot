@@ -1,7 +1,7 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ portal.title }}</title>{% include "portal/_style.html" %}{% include "portal/_i18n.html" %}
-{% if payment.status.value == 'pending' %}<meta http-equiv="refresh" content="5">{% endif %}</head>
+{% if payment.status.value == 'pending' %}<meta http-equiv="refresh" content="{{ 20 if manual else 5 }}">{% endif %}</head>
 <body><div class="card">{% include "portal/_brand.html" %}
 {% if voucher %}
 <p class="sub">Paiement reçu / Peman resevwa / Payment received</p>
@@ -9,7 +9,8 @@
 {% if voucher.password != voucher.code %}<p class="sub" style="text-align:center">Mot de passe : <b>{{ voucher.password }}</b></p>{% endif %}
 <p class="sub" style="text-align:center">{{ plan_summary }}</p>
 <a class="btn" href="{{ login_url }}" data-t="connect">Se connecter</a>
-{% elif payment.status.value == 'pending' %}<p class="sub">Paiement en attente… / Peman an ap tann…</p>
+{% elif payment.status.value == 'pending' and manual %}<p class="sub">Paiement {{ payment.amount }} {{ payment.currency }} en cours de vérification par notre équipe. Le code s'affichera ici automatiquement.<br>Peman an ap verifye pa ekip nou an. Kòd la ap parèt la otomatikman.<br>We are verifying your payment. Your code will appear here.</p>
+{% elif payment.status.value == 'pending' %}<p class="sub">Paiement en attente… / Peman an ap tann… / Payment pending…</p>
 {% else %}<div class="err">Paiement non abouti / Peman an pa pase / Payment failed</div><a class="btn" href="/buy/{{ payment.router_id }}">Réessayer</a>{% endif %}
 <div class="foot">Commande {{ payment.order_id }}</div>
 {% include "portal/_langs.html" %}</div></body></html>

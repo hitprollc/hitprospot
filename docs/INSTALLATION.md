@@ -100,6 +100,34 @@ Natcom fournit l'URL de l'API, la clé et le secret après signature du contrat 
 dans **Intégrations > NatCash**. Le dialogue avec l'API NatCash reste à finaliser avec leur
 documentation (`backend/app/payments/natcash.py`, méthodes `create`, `verify` et `test`).
 
+### Stripe, PayPal, Cash App (paiements en USD)
+
+Les forfaits doivent avoir un **prix USD** pour être proposés avec ces moyens de paiement.
+
+| Fournisseur | Où trouver les identifiants | Dans Intégrations |
+|---|---|---|
+| Stripe (carte, Apple Pay, Google Pay) | dashboard.stripe.com > Developers > API keys | Clé secrète `sk_test_…` puis `sk_live_…` |
+| PayPal | developer.paypal.com > Apps & Credentials | Mode, Client ID, Client Secret |
+| Cash App Pay (via Square) | developer.squareup.com > Applications > Credentials et Locations | Mode, Access token, Location ID |
+
+Après **Enregistrer**, utilisez **Tester la connexion**, puis activez le moyen de paiement dans
+**Portail captif**. Le client est redirigé vers la page de paiement du fournisseur puis revient sur
+HitProSpot où son code Wi-Fi s'affiche. S'il ferme la page avant le retour, le worker revérifie les
+paiements en attente pendant 2 heures, et le bouton **Vérifier** (menu Paiements en ligne) le fait
+à la demande. Le script hotspot ajoute les domaines de ces fournisseurs au *walled garden* pour que
+le paiement soit possible avant d'être connecté. Sur un routeur déjà configuré, ajoutez-les à la main :
+`*.stripe.com`, `*.stripe.network`, `*.paypal.com`, `*.paypalobjects.com`, `*.squareup.com`,
+`*.squarecdn.com`, `square.link`, `*.cash.app`.
+
+### Zelle (validation manuelle)
+
+Zelle ne propose pas d'API aux marchands. Renseignez dans **Intégrations > Zelle** le destinataire
+(e-mail ou téléphone), le nom affiché et des instructions. Le client voit le montant, le destinataire
+et la référence de commande à mettre en mémo, envoie l'argent depuis son application bancaire puis
+déclare son nom et le numéro de confirmation. La commande apparaît en orange dans
+**Paiements en ligne** : vérifiez la réception dans votre banque, puis **Valider** (le code Wi-Fi est
+créé et s'affiche automatiquement chez le client) ou **Refuser**.
+
 ### WireGuard et URL publique
 
 `install.sh` remplit automatiquement ces valeurs dans `.env`. Modifiez-les dans **Intégrations** si

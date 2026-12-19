@@ -5,7 +5,7 @@ from ..db import get_db
 from ..deps import admin_only
 from ..models import User
 from ..payments.base import PaymentError
-from ..payments.registry import get_provider
+from ..payments.registry import PROVIDERS, get_provider
 from ..services import integrations
 from ..services.audit import audit
 
@@ -33,8 +33,8 @@ def write_integration(name: str, values: dict = Body(...), db: Session = Depends
 
 @router.post("/{name}/test")
 def test_integration(name: str, db: Session = Depends(get_db), _: User = Depends(admin_only)):
-    if name not in ("moncash", "natcash"):
-        raise HTTPException(400, "Test disponible pour MonCash et NatCash")
+    if name not in PROVIDERS or name == "demo":
+        raise HTTPException(400, "Test disponible pour les fournisseurs de paiement")
     try:
         return {"ok": True, "message": get_provider(name, db).test()}
     except PaymentError as e:

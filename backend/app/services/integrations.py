@@ -42,6 +42,24 @@ SCHEMA: dict[str, dict[str, F]] = {
         "api_key": F("natcash_api_key", secret=True),
         "secret": F("natcash_secret", secret=True),
     },
+    "stripe": {
+        "secret_key": F("stripe_secret_key", secret=True),
+    },
+    "paypal": {
+        "mode": F("paypal_mode", kind="choice", choices=("sandbox", "live")),
+        "client_id": F("paypal_client_id"),
+        "client_secret": F("paypal_client_secret", secret=True),
+    },
+    "cashapp": {
+        "mode": F("square_mode", kind="choice", choices=("sandbox", "live")),
+        "access_token": F("square_access_token", secret=True),
+        "location_id": F("square_location_id"),
+    },
+    "zelle": {
+        "recipient": F("zelle_recipient"),
+        "recipient_name": F("zelle_recipient_name"),
+        "instructions": F("zelle_instructions"),
+    },
     "wireguard": {
         "endpoint": F("wg_endpoint"),
         "port": F("wg_port", kind="int"),

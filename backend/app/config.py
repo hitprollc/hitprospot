@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     natcash_api_url: str = ""
     natcash_api_key: str = ""
     natcash_secret: str = ""
+    stripe_secret_key: str = ""
+    paypal_mode: str = "sandbox"  # sandbox | live
+    paypal_client_id: str = ""
+    paypal_client_secret: str = ""
+    square_mode: str = "sandbox"  # Cash App Pay via Square : sandbox | live
+    square_access_token: str = ""
+    square_location_id: str = ""
+    zelle_recipient: str = ""  # e-mail ou téléphone Zelle
+    zelle_recipient_name: str = ""
+    zelle_instructions: str = ""
 
     @property
     def cors_list(self) -> list[str]:

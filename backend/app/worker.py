@@ -5,6 +5,7 @@ import time
 
 from .config import get_settings
 from .db import SessionLocal
+from .services.payments import check_pending
 from .services.sync import sync_all
 
 log = logging.getLogger("hitprospot.worker")
@@ -31,6 +32,9 @@ def main() -> None:
                     log.warning("%s: %s", r["router"], r["error"])
                 elif any(r.get(k) for k in ("activated", "expired", "removed", "pushed")):
                     log.info("%s", r)
+            paid = check_pending(db)
+            if paid:
+                log.info("%s paiement(s) confirmé(s) par revérification", paid)
         except Exception:
             log.exception("cycle de synchronisation")
         finally:
