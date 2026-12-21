@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
-import { Badge, Button, Card, Field, Input, PageHeader, Select, useToast } from '../components/ui'
+import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../components/ui'
+import { useToast } from '../lib/toast'
 
 type Entry = { source: '' | 'env' | 'dashboard'; secret: boolean; kind: string; choices: string[]; value?: any; is_set?: boolean; hint?: string }
 type View = Record<string, Record<string, Entry>>
@@ -25,14 +26,13 @@ function SourceBadge({ s }: { s: Entry['source'] }) {
 function Section({ name, title, test, data, onSaved, publicUrl }: { name: string; title: string; test?: boolean; data: Record<string, Entry>; onSaved: () => void; publicUrl: string }) {
   const { t } = useI18n()
   const toast = useToast()
-  const [form, setForm] = useState<Record<string, any>>({})
-  const [busy, setBusy] = useState(false)
-  const [testing, setTesting] = useState(false)
-  useEffect(() => {
+  const [form, setForm] = useState<Record<string, any>>(() => {
     const f: Record<string, any> = {}
     Object.entries(data).forEach(([k, e]) => { f[k] = e.secret ? '' : e.value ?? '' })
-    setForm(f)
-  }, [data])
+    return f
+  })
+  const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   const save = async (override?: Record<string, any>) => {
     setBusy(true)
     try {
@@ -87,7 +87,7 @@ export default function Integrations() {
     <>
       <PageHeader title={t('integrations')} subtitle={t('integrations_sub')} />
       <div className="grid gap-6 lg:grid-cols-2">
-        {data && SECTIONS.map((s) => <Section key={s.name} {...s} data={data[s.name]} onSaved={reload} publicUrl={publicUrl} />)}
+        {data && SECTIONS.map((s) => <Section key={s.name + JSON.stringify(data[s.name])} {...s} data={data[s.name]} onSaved={reload} publicUrl={publicUrl} />)}
       </div>
     </>
   )

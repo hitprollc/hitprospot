@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../lib/auth'
-import { useI18n, type Lang } from '../lib/i18n'
+import { useAuth } from '../lib/authContext'
+import { useI18n, type Lang } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { Icon } from './icons'
-import { cx } from './ui'
+import { cx } from '../lib/cx'
 
 const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/', key: 'dashboard', icon: 'dashboard' },

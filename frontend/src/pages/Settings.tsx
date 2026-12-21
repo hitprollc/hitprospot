@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../lib/api'
-import { useAuth } from '../lib/auth'
-import { useI18n } from '../lib/i18n'
+import { useAuth } from '../lib/authContext'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
-import { Button, Card, Field, Input, PageHeader, Select, useToast } from '../components/ui'
+import { Button, Card, Field, Input, PageHeader, Select } from '../components/ui'
+import { useToast } from '../lib/toast'
 
 export default function Settings() {
   const { t } = useI18n()
@@ -11,9 +12,9 @@ export default function Settings() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const { data, reload } = useFetch<any>('/api/settings')
-  const [s, setS] = useState<any>(null)
+  const [draft, setS] = useState<any>(null)
+  const s = draft ?? data
   const [pw, setPw] = useState({ current_password: '', new_password: '' })
-  useEffect(() => { if (data) setS(structuredClone(data)) }, [data])
   if (!s) return null
   const save = async () => {
     try {

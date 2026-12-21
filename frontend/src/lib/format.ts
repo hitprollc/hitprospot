@@ -1,4 +1,4 @@
-import type { Lang } from './i18n'
+import type { Lang } from './i18nContext'
 
 const LOCALE: Record<Lang, string> = { fr: 'fr-FR', en: 'en-US', ht: 'fr-HT' }
 

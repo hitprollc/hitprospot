@@ -1,8 +1,9 @@
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { bytes, dateTime, duration } from '../lib/format'
-import { Button, PageHeader, Table, Td, useToast } from '../components/ui'
+import { Badge, Button, Card, PageHeader, Table, Td } from '../components/ui'
+import { useToast } from '../lib/toast'
 
 export default function Sessions() {
   const { t, lang } = useI18n()
@@ -11,6 +12,7 @@ export default function Sessions() {
   const kick = async (s: any) => {
     try { await api(`/api/sessions/${s.router_id}/kick/${encodeURIComponent(s.id)}`, { method: 'POST' }); toast(`${s.user} ${t('kick').toLowerCase()}`); reload() } catch (e: any) { toast(e.message, 'err') }
   }
+  const { data: events } = useFetch<any>('/api/security/events?size=15', [], 30000)
   const items = data?.items || []
   return (
     <>
@@ -27,6 +29,20 @@ export default function Sessions() {
           </tr>
         ))}
       </Table>
+      {events?.items?.length > 0 && (
+        <Card title={`${t('refused_attempts')} (${events.total})`} className="mt-6">
+          <div className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            {events.items.map((e: any) => (
+              <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <Badge color={e.kind === 'tethering' ? 'amber' : e.kind === 'mac_mismatch' ? 'red' : 'gray'}>{t('ev_' + e.kind)}</Badge>
+                {e.code && <span className="font-mono font-semibold">{e.code}</span>}
+                <span className="font-mono text-xs text-slate-500">{[e.mac, e.ip].filter(Boolean).join(' · ')}</span>
+                <span className="text-xs text-slate-400">{e.router} · {dateTime(e.created_at, lang)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
     </>
   )
 }

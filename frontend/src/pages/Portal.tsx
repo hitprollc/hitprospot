@@ -1,32 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
-import { Button, Card, Field, Input, PageHeader, Select, Textarea, Toggle, useToast } from '../components/ui'
-
-export const PROVIDER_LABEL: Record<string, string> = { moncash: 'MonCash', natcash: 'NatCash', stripe: 'Stripe (carte)', paypal: 'PayPal', cashapp: 'Cash App', zelle: 'Zelle', demo: 'Démo (test)' }
+import { PROVIDER_LABEL } from '../lib/constants'
+import { Button, Card, Field, Input, PageHeader, Select, Textarea, Toggle } from '../components/ui'
+import { useToast } from '../lib/toast'
 
 export default function Portal() {
   const { t } = useI18n()
   const toast = useToast()
   const { data: settings, reload } = useFetch<any>('/api/settings')
   const { data: routers } = useFetch<any[]>('/api/routers')
-  const [p, setP] = useState<any>(null)
+  const [draft, setP] = useState<any>(null)
+  const [payDraft, setPayDraft] = useState<any>(null)
   const [page, setPage] = useState('login.html')
-  const [rid, setRid] = useState<number | null>(null)
+  const [ridSel, setRid] = useState<number | null>(null)
   const [stamp, setStamp] = useState(0)
-  useEffect(() => { if (settings) setP(settings.portal) }, [settings])
-  useEffect(() => { if (routers?.length && !rid) setRid(routers[0].id) }, [routers, rid])
+  const p = draft ?? settings?.portal ?? null
+  const rid = ridSel ?? routers?.[0]?.id ?? null
   if (!p) return null
+  const pay = payDraft ?? settings.payments
   const save = async () => {
     try {
       await api('/api/settings/portal', { method: 'PUT', body: p })
-      await api('/api/settings/payments', { method: 'PUT', body: settings.payments })
+      await api('/api/settings/payments', { method: 'PUT', body: pay })
       toast(t('saved')); reload(); setStamp(Date.now())
     } catch (e: any) { toast(e.message, 'err') }
   }
-  const pay = settings.payments
-  const setPay = (k: string, v: boolean) => { settings.payments = { ...pay, [k]: v }; setP({ ...p }) }
+  const setPay = (k: string, v: boolean) => setPayDraft({ ...pay, [k]: v })
   return (
     <>
       <PageHeader title={t('portal')} actions={<Button onClick={save}>{t('save')}</Button>} />

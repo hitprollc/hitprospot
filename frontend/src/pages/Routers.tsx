@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { api, download } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { dateTime, duration } from '../lib/format'
-import { Badge, Button, Card, Dot, Field, Input, Modal, PageHeader, Select, Toggle, useToast } from '../components/ui'
+import { Badge, Button, Card, Dot, Field, Input, Modal, PageHeader, Select, Toggle } from '../components/ui'
+import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/authContext'
 
 const EMPTY = { name: '', site_id: null as number | null, driver: 'routeros', host: '', port: 443, use_tls: true, api_username: 'hitprospot', api_password: '', hotspot_server: 'hps-hotspot', hotspot_dns_name: 'wifi.hitprospot.local', timezone: 'America/Port-au-Prince', is_enabled: true, portal: {} }
 
@@ -20,6 +21,16 @@ export default function Routers() {
   const [form, setForm] = useState<any | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [hs, setHs] = useState<any | null>(null)
+  const [sec, setSec] = useState<any | null>(null)
+  const runAudit = async (r: any) => {
+    setSec((x: any) => ({ ...x, loading: true }))
+    try { const a = await api<any>(`/api/routers/${r.id}/security-audit`); setSec((x: any) => ({ ...x, loading: false, checks: a.checks })) }
+    catch (e: any) { setSec((x: any) => ({ ...x, loading: false })); toast(e.message, 'err') }
+  }
+  const resetTls = async (r: any) => {
+    if (!confirm(t('confirm_tls_reset'))) return
+    try { await api(`/api/routers/${r.id}/tls-reset`, { method: 'POST' }); toast(t('saved')); reload() } catch (e: any) { toast(e.message, 'err') }
+  }
 
   const save = async () => {
     try {
@@ -68,6 +79,9 @@ export default function Routers() {
               <div><div className="text-xs text-slate-500">{t('wg_ip')}</div><div className="font-semibold">{r.wg_ip || '—'}</div></div>
               <div><div className="text-xs text-slate-500">{t('last_seen')}</div><div className="font-semibold">{dateTime(r.last_seen_at, lang)}</div></div>
             </div>
+            {r.driver === 'routeros' && <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><span>🔐 {t('tls_cert')} :</span>
+              <span className="truncate font-mono">{r.tls_fingerprint ? `sha256 ${r.tls_fingerprint.slice(0, 16)}…` : t('tls_pending')}</span>
+              {isAdmin && r.tls_fingerprint && <button className="shrink-0 underline" onClick={() => resetTls(r)}>{t('tls_reset')}</button>}</div>}
             {r.last_error && <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{r.last_error}</div>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" loading={busy === `${r.id}-test`} onClick={() => act(r.id, 'test', t('test'))}>{t('test')}</Button>
@@ -76,6 +90,7 @@ export default function Routers() {
               <Button size="sm" variant="secondary" loading={busy === `${r.id}-push-portal`} onClick={() => act(r.id, 'push-portal', t('push_portal'))}>{t('push_portal')}</Button>
               {isAdmin && r.driver === 'routeros' && <>
                 <Button size="sm" variant="secondary" onClick={() => download(`/api/routers/${r.id}/provisioning.rsc`, `hitprospot-${r.id}-wireguard.rsc`).catch((e) => toast(e.message, 'err'))}>{t('provisioning')}</Button>
+                <Button size="sm" variant="secondary" onClick={() => setSec({ router: r, checks: null, opts: { lan_interface: 'ether2', isolate: true, block_management: true, block_ipv6: true, disable_fasttrack: true, ttl_detect: true, ttl_enforce: false, conn_limit: 300, mgmt_networks: '' } })}>{t('security')}</Button>
                 <Button size="sm" variant="secondary" onClick={() => setHs({ router: r, lan_interface: 'ether2', wan_interface: 'ether1', network_cidr: '10.10.0.0/22', gateway_ip: '10.10.0.1', pool_range: '10.10.0.10-10.10.3.250' })}>{t('hotspot_script')}</Button>
               </>}
               {isAdmin && <Button size="sm" variant="ghost" onClick={() => setForm({ ...EMPTY, ...r, api_password: '' })}>{t('edit')}</Button>}
@@ -120,6 +135,34 @@ export default function Routers() {
             <div className="flex justify-end gap-2 sm:col-span-2"><Button variant="secondary" onClick={() => setForm(null)}>{t('cancel')}</Button><Button onClick={save}>{t('save')}</Button></div>
           </div>
         )}
+      </Modal>
+
+      <Modal open={!!sec} wide onClose={() => setSec(null)} title={`${t('security')} · ${sec?.router?.name}`}>
+        {sec && <div className="space-y-6">
+          <div>
+            <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold">{t('security_audit')}</h4>
+              <Button size="sm" variant="secondary" loading={sec.loading} onClick={() => runAudit(sec.router)}>{t('run_audit')}</Button></div>
+            {sec.checks && <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
+              {sec.checks.map((c: any) => (
+                <div key={c.id} className="flex items-start gap-3 px-3 py-2">
+                  <Badge color={c.ok ? 'green' : c.severity === 'critical' ? 'red' : 'amber'}>{c.ok ? t('all_good') : t('to_fix')}</Badge>
+                  <div className="min-w-0"><div className="font-medium">{c.title}</div>{c.detail && <div className="text-xs text-slate-500">{c.detail}</div>}</div>
+                </div>))}
+            </div>}
+          </div>
+          <div>
+            <h4 className="mb-1 text-sm font-semibold">{t('security_script')}</h4>
+            <p className="mb-3 text-xs text-slate-500">{t('security_script_hint')}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t('lan_if')}><Input value={sec.opts.lan_interface} onChange={(e) => setSec({ ...sec, opts: { ...sec.opts, lan_interface: e.target.value } })} /></Field>
+              <Field label={t('conn_limit')}><Input type="number" min={0} value={sec.opts.conn_limit} onChange={(e) => setSec({ ...sec, opts: { ...sec.opts, conn_limit: Number(e.target.value) } })} /></Field>
+              <Field label={t('mgmt_networks')} className="sm:col-span-2"><Input placeholder="10.66.0.0/24,192.168.88.0/24" value={sec.opts.mgmt_networks} onChange={(e) => setSec({ ...sec, opts: { ...sec.opts, mgmt_networks: e.target.value.replace(/[^0-9./,]/g, '') } })} /></Field>
+              {['isolate', 'block_management', 'block_ipv6', 'disable_fasttrack', 'ttl_detect', 'ttl_enforce'].map((k) => (
+                <Toggle key={k} checked={sec.opts[k]} onChange={(v) => setSec({ ...sec, opts: { ...sec.opts, [k]: v } })} label={t('opt_' + k)} />))}
+            </div>
+            <div className="mt-4 flex justify-end"><Button onClick={() => download(`/api/routers/${sec.router.id}/security-script`, `hitprospot-${sec.router.id}-securite.rsc`, sec.opts).catch((e) => toast(e.message, 'err'))}>{t('download_script')}</Button></div>
+          </div>
+        </div>}
       </Modal>
 
       <Modal open={!!hs} onClose={() => setHs(null)} title={`${t('hotspot_script')} · ${hs?.router?.name}`}>

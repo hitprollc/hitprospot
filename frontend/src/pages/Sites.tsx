@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
-import { Button, Field, Input, Modal, PageHeader, Table, Td, Textarea, useToast } from '../components/ui'
+import { Button, Field, Input, Modal, PageHeader, Table, Td, Textarea } from '../components/ui'
+import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
 
 export default function Sites() {

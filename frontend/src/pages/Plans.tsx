@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { bytes, money, planDuration, rate } from '../lib/format'
-import { Badge, Button, Field, Input, Modal, PageHeader, Select, Textarea, Toggle, useToast } from '../components/ui'
+import { Badge, Button, Field, Input, Modal, PageHeader, Select, Textarea, Toggle } from '../components/ui'
+import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/authContext'
 
 const UNITS = [{ k: 'minutes', s: 60 }, { k: 'hours', s: 3600 }, { k: 'days', s: 86400 }]
 const split = (sec: number) => { for (const u of [...UNITS].reverse()) if (sec && sec % u.s === 0) return { v: sec / u.s, u: u.s }; return { v: sec / 60, u: 60 } }
@@ -21,7 +22,7 @@ function DurationInput({ value, onChange, allowZero }: { value: number; onChange
   )
 }
 
-const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#6366f1', sort_order: 0 }
+const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, lock_mac: false, price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#6366f1', sort_order: 0 }
 
 export default function Plans() {
   const { t, lang, currency } = useI18n()
@@ -57,7 +58,7 @@ export default function Plans() {
               <div><dt className="text-xs text-slate-500">{t('validity')}</dt><dd className="font-medium">{planDuration(p.validity_seconds, t)}</dd></div>
               <div><dt className="text-xs text-slate-500">{t('speed')}</dt><dd className="font-medium">↓{rate(p.rate_down)} ↑{rate(p.rate_up)}</dd></div>
               <div><dt className="text-xs text-slate-500">{t('data_limit')}</dt><dd className="font-medium">{p.data_limit_bytes ? bytes(p.data_limit_bytes) : t('unlimited')}</dd></div>
-              <div><dt className="text-xs text-slate-500">{t('devices')}</dt><dd className="font-medium">{p.shared_users}</dd></div>
+              <div><dt className="text-xs text-slate-500">{t('devices')}</dt><dd className="font-medium">{p.shared_users}{p.lock_mac && ' 🔒'}</dd></div>
             </dl>
             {user?.role === 'admin' && <div className="mt-4 flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => setForm({ ...p })}>{t('edit')}</Button>
@@ -74,7 +75,8 @@ export default function Plans() {
             <Field label={t('validity')} hint={t('validity_hint')}><DurationInput value={form.validity_seconds} onChange={(s) => setForm({ ...form, validity_seconds: s })} allowZero /></Field>
             <Field label={t('uptime_limit')} hint={`0 = ${t('unlimited')}`}><DurationInput value={form.uptime_limit_seconds} onChange={(s) => setForm({ ...form, uptime_limit_seconds: s })} allowZero /></Field>
             <Field label={`${t('data_limit')} (Go)`} hint={`0 = ${t('unlimited')}`}><Input type="number" min={0} step="0.5" value={form.data_limit_bytes / 1024 ** 3} onChange={(e) => setForm({ ...form, data_limit_bytes: Math.round(Number(e.target.value) * 1024 ** 3) })} /></Field>
-            <Field label={t('devices')}><Input type="number" min={1} max={50} value={form.shared_users} onChange={(e) => setForm({ ...form, shared_users: Number(e.target.value) })} /></Field>
+            <Field label={t('devices')}><Input type="number" min={1} max={50} value={form.shared_users} onChange={(e) => setForm({ ...form, shared_users: Number(e.target.value), lock_mac: Number(e.target.value) === 1 && form.lock_mac })} /></Field>
+            <Field label={t('lock_mac')} hint={form.shared_users === 1 ? t('lock_mac_hint') : t('lock_mac_needs_one')}><Toggle checked={!!form.lock_mac} onChange={(v) => form.shared_users === 1 && setForm({ ...form, lock_mac: v })} label={form.lock_mac ? '🔒' : '—'} /></Field>
             <Field label={`${t('speed')} ${t('download')}`} hint="512k, 2M, 10M"><Input value={form.rate_down} onChange={(e) => setForm({ ...form, rate_down: e.target.value })} /></Field>
             <Field label={`${t('speed')} ${t('upload')}`} hint="512k, 1M, 5M"><Input value={form.rate_up} onChange={(e) => setForm({ ...form, rate_up: e.target.value })} /></Field>
             <Field label={`${t('price')} HTG`}><Input type="number" min={0} value={form.price_htg} onChange={(e) => setForm({ ...form, price_htg: e.target.value })} /></Field>

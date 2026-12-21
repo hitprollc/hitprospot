@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getToken } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { dateTime } from '../lib/format'
 import { Badge, Button, PageHeader, Table, Td } from '../components/ui'
 import { Icon } from '../components/icons'
 import GenerateModal from '../components/GenerateModal'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/authContext'
 
-export async function downloadCsv(id: number) {
+async function downloadCsv(id: number) {
   const r = await fetch(`/api/vouchers/batches/${id}/export.csv`, { headers: { Authorization: `Bearer ${getToken()}` } })
   const url = URL.createObjectURL(await r.blob())
   const a = document.createElement('a'); a.href = url; a.download = `hitprospot-lot-${id}.csv`; a.click(); URL.revokeObjectURL(url)

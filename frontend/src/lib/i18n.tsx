@@ -1,7 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
-
-export type Lang = 'fr' | 'en' | 'ht'
-export type Currency = 'HTG' | 'USD'
+import { useState, type ReactNode } from 'react'
+import { I18nCtx, type Currency, type Lang } from './i18nContext'
 
 // [français, english, kreyòl ayisyen]
 const D: Record<string, [string, string, string]> = {
@@ -226,12 +224,50 @@ const D: Record<string, [string, string, string]> = {
   ps_cancelled: ['Annulé', 'Cancelled', 'Anile'],
   to_validate: ['à valider', 'to approve', 'pou valide'],
   f_server_public_key: ['Clé publique du serveur', 'Server public key', 'Kle piblik sèvè a'],
+  lock_mac: ['Lier le code au 1er appareil', 'Lock code to first device', 'Mare kòd la ak premye aparèy la'],
+  lock_mac_hint: ["Bloque l'utilisation du code sur un autre appareil (adresse MAC). Les téléphones utilisent une adresse privée par réseau Wi-Fi : elle reste stable sur ce réseau, sauf si l'option « adresse tournante » est activée.", 'Blocks the code on any other device (MAC address). Phones use a private address per Wi-Fi network: it stays stable on this network unless "rotating address" is enabled.', 'Kòd la p ap mache sou lòt aparèy (adrès MAC). Telefòn yo sèvi ak yon adrès prive pou chak rezo Wi-Fi : li rete menm jan sou rezo sa a, sòf si opsyon « adrès ki chanje » aktive.'],
+  lock_mac_needs_one: ['Disponible avec 1 appareil par code', 'Available with 1 device per code', 'Disponib ak 1 aparèy pou chak kòd'],
+  locked_device: ['Appareil lié', 'Locked device', 'Aparèy ki mare'],
+  reset_device: ["Délier l'appareil", 'Unlock device', 'Demare aparèy la'],
+  confirm_reset_device: ['Le code pourra être utilisé sur un nouvel appareil (le prochain qui se connecte). Continuer ?', 'The code can then be used on a new device (the next one to connect). Continue?', 'Kòd la ap ka sèvi sou yon lòt aparèy (pwochen ki konekte a). Kontinye ?'],
+  security: ['Sécurité', 'Security', 'Sekirite'],
+  security_audit: ['Audit de sécurité du routeur', 'Router security audit', 'Odit sekirite routè a'],
+  run_audit: ["Lancer l'audit", 'Run audit', 'Lanse odit la'],
+  security_script: ['Script de protection des clients', 'Client protection script', 'Script pwoteksyon kliyan yo'],
+  security_script_hint: ['À relire puis coller dans Winbox > New Terminal. Les règles sont marquées « HitProSpot » et remplacées si vous relancez le script.', 'Review, then paste in Winbox > New Terminal. Rules are tagged "HitProSpot" and replaced when you run it again.', 'Li l, apre sa kole l nan Winbox > New Terminal. Règ yo make « HitProSpot » epi yo ranplase si ou relanse script la.'],
+  opt_isolate: ['Isoler les clients (antenne Starlink, LAN, VPN)', 'Isolate clients (Starlink dish, LAN, VPN)', 'Izole kliyan yo (antèn Starlink, LAN, VPN)'],
+  opt_block_management: ['Fermer Winbox / SSH / API côté clients', 'Block Winbox / SSH / API from clients', 'Fèmen Winbox / SSH / API pou kliyan yo'],
+  opt_block_ipv6: ['Bloquer IPv6 (contournement du portail)', 'Block IPv6 (portal bypass)', 'Bloke IPv6 (kontoune pòtay la)'],
+  opt_disable_fasttrack: ['Désactiver FastTrack (contourne les limites de débit)', 'Disable FastTrack (bypasses speed limits)', 'Dezaktive FastTrack (li kontoune limit vitès yo)'],
+  opt_ttl_detect: ['Détecter le partage de connexion (TTL)', 'Detect connection sharing (TTL)', 'Detekte pataj koneksyon (TTL)'],
+  opt_ttl_enforce: ['Limiter le partage : TTL = 1 vers les clients', 'Limit sharing: TTL = 1 to clients', 'Limite pataj : TTL = 1 pou kliyan yo'],
+  conn_limit: ['Connexions TCP max. par client (0 = sans limite)', 'Max TCP connections per client (0 = no limit)', 'Maksimòm koneksyon TCP pou chak kliyan (0 = san limit)'],
+  mgmt_networks: ["Réseaux d'administration autorisés (Winbox/SSH)", 'Allowed admin networks (Winbox/SSH)', 'Rezo administrasyon ki otorize (Winbox/SSH)'],
+  tls_cert: ['Certificat TLS épinglé', 'Pinned TLS certificate', 'Sètifika TLS ki tache'],
+  tls_pending: ['sera épinglé à la prochaine connexion', 'will be pinned on next connection', 'ap tache nan pwochen koneksyon an'],
+  tls_reset: ['Réinitialiser le certificat', 'Reset certificate', 'Reyinisyalize sètifika a'],
+  confirm_tls_reset: ["N'utilisez ceci que si vous avez régénéré le certificat du routeur. Le prochain certificat présenté sera accepté. Continuer ?", 'Only use this if you regenerated the router certificate. The next certificate presented will be trusted. Continue?', 'Fè sa sèlman si ou te refè sètifika routè a. Pwochen sètifika a ap aksepte. Kontinye ?'],
+  all_good: ['Conforme', 'OK', 'Anfòm'],
+  to_fix: ['À corriger', 'To fix', 'Pou korije'],
+  reconciliation: ['Réconciliation des paiements', 'Payment reconciliation', 'Rekonsilyasyon peman'],
+  reconcile: ['Réconcilier maintenant', 'Reconcile now', 'Rekonsilye kounye a'],
+  rec_paid_without_voucher: ['Payés sans code', 'Paid without code', 'Peye san kòd'],
+  rec_voucher_not_on_router: ['Codes payés non envoyés au routeur', 'Paid codes not on router', 'Kòd peye ki pa sou routè a'],
+  rec_stale_pending: ['En attente depuis plus de 30 min', 'Pending for over 30 min', 'An atant plis pase 30 min'],
+  rec_recent_errors: ['Erreurs récentes', 'Recent errors', 'Erè resan'],
+  rec_ok: ['Aucune anomalie', 'No anomaly', 'Pa gen anomali'],
+  history: ['Historique', 'History', 'Istorik'],
+  refused_attempts: ['Tentatives refusées', 'Refused attempts', 'Tantativ ki refize'],
+  ev_mac_mismatch: ['Code utilisé sur un autre appareil', 'Code used on another device', 'Kòd itilize sou yon lòt aparèy'],
+  ev_login_failed: ['Code invalide', 'Invalid code', 'Kòd pa bon'],
+  ev_too_many_devices: ["Trop d'appareils", 'Too many devices', 'Twòp aparèy'],
+  ev_limit_reached: ['Limite atteinte', 'Limit reached', 'Limit rive'],
+  ev_tethering: ['Partage de connexion probable', 'Probable connection sharing', 'Pataj koneksyon pwobab'],
+  not_operational: ['Non opérationnel', 'Not operational', 'Pa fonksyone'],
 }
 
 const IDX: Record<Lang, number> = { fr: 0, en: 1, ht: 2 }
 
-type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string; currency: Currency; setCurrency: (c: Currency) => void }
-const I18nCtx = createContext<Ctx>(null as unknown as Ctx)
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangS] = useState<Lang>(() => (localStorage.getItem('hps_lang') as Lang) || 'fr')
@@ -241,4 +277,3 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const t = (k: string) => D[k]?.[IDX[lang]] ?? D[k]?.[0] ?? k
   return <I18nCtx.Provider value={{ lang, setLang, t, currency, setCurrency }}>{children}</I18nCtx.Provider>
 }
-export const useI18n = () => useContext(I18nCtx)
