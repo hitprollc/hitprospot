@@ -1,5 +1,7 @@
 # HitProSpot
 
+[![CI](https://github.com/hitprollc/hitprospot/actions/workflows/ci.yml/badge.svg)](https://github.com/hitprollc/hitprospot/actions/workflows/ci.yml)
+
 Plateforme professionnelle de gestion de hotspots Wi-Fi MikroTik : vente de codes d'accès
 (vouchers) via Starlink, gestion multi-routeurs à distance depuis un VPS, revendeurs, portail
 captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de Mikhmon.

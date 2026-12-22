@@ -30,3 +30,16 @@ npm run build      # build de production (servi par l'API dans l'image Docker)
 
 Traductions : `frontend/src/lib/i18n.tsx` (tableau `[français, english, kreyòl]` par clé) et
 `backend/app/templates/portal/_i18n.html` pour le portail captif.
+
+## Intégration continue (GitHub Actions)
+
+`.github/workflows/ci.yml` s'exécute à chaque Pull Request et à chaque push sur `main` :
+
+| Tâche | Contrôles |
+|---|---|
+| Backend | Migrations sur PostgreSQL 16 (upgrade, `alembic check`, downgrade complet, upgrade), puis tous les tests, y compris ceux réservés à PostgreSQL (verrous concurrents, `pg_dump` / `pg_restore`) |
+| Frontend | `npm ci`, lint sans avertissement, vérification des types et build |
+| Image Docker | Construction complète de l'image de production, présence de `pg_dump` 16 et import de l'application |
+
+Aucun secret n'est nécessaire : les tests utilisent le routeur simulé. Ne fusionnez une Pull
+Request que si les trois tâches sont vertes.
