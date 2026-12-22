@@ -1,6 +1,7 @@
 """Outils en ligne de commande : python -m app.cli <commande>
 
   create-admin <email> <mot_de_passe>   crée (ou réinitialise) un administrateur
+  reset-2fa <email>                      retire la double authentification d'un compte (téléphone perdu)
   seed-demo                              ajoute le routeur simulé et les données de démo
   sync                                   lance une synchronisation immédiate
   wg-peers                               réécrit le fichier des pairs WireGuard
@@ -33,6 +34,17 @@ def main(argv: list[str]) -> int:
             db.add(User(email=argv[1], full_name="Administrateur", password_hash=hash_password(argv[2]), role=Role.admin))
         db.commit()
         print("Administrateur prêt :", argv[1])
+    elif cmd == "reset-2fa" and len(argv) == 2:
+        from .services import totp
+        u = db.execute(select(User).where(func.lower(User.email) == argv[1].lower())).scalar_one_or_none()
+        if not u:
+            print("Compte introuvable :", argv[1])
+            return 1
+        totp.disable(u)
+        u.failed_logins, u.locked_until = 0, None
+        u.token_version = (u.token_version or 0) + 1
+        db.commit()
+        print("Double authentification retirée :", argv[1])
     elif cmd == "seed-demo":
         from .seed import seed_demo
         seed_demo(db)

@@ -273,6 +273,7 @@ Après la mise à jour, vérifiez les journaux, `/api/health`, l'accès au table
 | Sauvegarde manuelle | `sudo HPS_DIR=$PWD hps-backup` |
 | Restaurer | Voir procédure ci-dessous (opération destructive) |
 | Réinitialiser un admin | `docker compose exec api python -m app.cli create-admin email@x.com NouveauMotDePasse` |
+| Retirer la 2FA d'un compte (téléphone perdu) | `docker compose exec api python -m app.cli reset-2fa email@x.com` |
 | Synchro immédiate | `docker compose exec api python -m app.cli sync` |
 | Tunnels WireGuard | `sudo wg show` |
 

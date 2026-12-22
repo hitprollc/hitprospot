@@ -49,8 +49,8 @@ def record_error(db: Session, payment_id: int, event: str, error: Exception | st
 
 
 def create_payment(db: Session, provider: str, plan: Plan, router: Router, currency: str, phone: str = "",
-                   renew_voucher: Voucher | None = None) -> Payment:
-    amount = Decimal(plan.price_htg if currency == "HTG" else plan.price_usd)
+                   renew_voucher: Voucher | None = None, promo=None, discount: Decimal = Decimal("0")) -> Payment:
+    amount = Decimal(plan.price_htg if currency == "HTG" else plan.price_usd) - discount
     p = Payment(
         provider=provider,
         order_id=new_order_id(),
@@ -61,10 +61,13 @@ def create_payment(db: Session, provider: str, plan: Plan, router: Router, curre
         payer_phone=phone,
         access_token=secrets.token_urlsafe(24),
         renew_voucher_id=renew_voucher.id if renew_voucher else None,
+        promo_id=promo.id if promo else None,
+        discount=discount,
     )
     db.add(p)
     db.flush()
-    log_event(db, p.id, "created", provider=provider, amount=amount, currency=currency)
+    log_event(db, p.id, "created", provider=provider, amount=amount, currency=currency,
+              **({"promo": promo.code, "discount": discount} if promo else {}))
     db.commit()
     return p
 
@@ -104,6 +107,9 @@ def _delivered(db: Session, p: Payment) -> bool:
 
 def _deliver(db: Session, p: Payment) -> None:
     """Remet ce que le client a payé : un nouveau code, ou le renouvellement de son code."""
+    from .promos import count_use
+
+    count_use(db, p)
     if p.renew_voucher_id:
         from .renewals import create_renewal
 
@@ -115,7 +121,27 @@ def _deliver(db: Session, p: Payment) -> None:
         _issue_voucher(db, p)
 
 
+def _send_code(db: Session, p: Payment) -> None:
+    """WhatsApp au client (si activé) ; jamais bloquant pour la remise du code."""
+    from .notify import send_customer_code
+
+    try:
+        vid = p.renew_voucher_id or p.voucher_id
+        v, plan = db.get(Voucher, vid) if vid else None, db.get(Plan, p.plan_id)
+        if v and plan and p.payer_phone:
+            send_customer_code(db, p.payer_phone, v, plan.name, renewed=bool(p.renew_voucher_id),
+                               dedup_key=f"code:{p.order_id}")
+    except Exception as e:  # réseau Meta, configuration : le code reste affiché sur la page de résultat
+        db.rollback()
+        log.warning("envoi WhatsApp du paiement %s : %s", p.order_id, e)
+
+
 def _after_commit(db: Session, p: Payment) -> None:
+    _after_commit_deliver(db, p)
+    _send_code(db, p)
+
+
+def _after_commit_deliver(db: Session, p: Payment) -> None:
     if p.renew_voucher_id:
         from .renewals import apply_now
 

@@ -161,6 +161,20 @@ notifications. Le jeton est chiffré en base et n'est jamais renvoyé par l'API.
 Coût : Meta facture les messages de modèle selon la catégorie et le pays du destinataire
 (voir la grille tarifaire WhatsApp Business).
 
+### Envoi du code au client
+
+- **Après un paiement en ligne** : activez *Envoyer le code au client après paiement en ligne*
+  (Paramètres → Notifications). Le numéro saisi par le client sur la page d'achat reçoit son code
+  (ou la confirmation du renouvellement). 8 chiffres = numéro haïtien (+509 ajouté) ; une adresse
+  e-mail est ignorée. Un échec d'envoi ne bloque jamais la remise du code : il reste affiché sur la
+  page de résultat. Une confirmation reçue deux fois n'envoie qu'un seul message.
+- **Par le vendeur** : bouton *WhatsApp* dans la liste des codes, et champ WhatsApp dans la fenêtre
+  *Code vendu* de l'espace revendeur (vente à distance). Le revendeur ne peut envoyer que ses codes.
+- Le journal des notifications masque le code (••••••••).
+- Mode *modèle* : le client n'a pas écrit au numéro de l'entreprise dans les 24 h, Meta exige un
+  modèle approuvé avec une variable `{{1}}` (catégorie *Utility*). Mode *texte* : uniquement dans la
+  fenêtre de 24 h ouverte par le client. **Non testé avec un vrai compte Meta.**
+
 ## 5. Supervision Starlink (menu *Internet / Starlink*)
 
 Pour chaque connexion Internet (lien WAN) du routeur, HitProSpot mesure à chaque synchronisation
@@ -280,3 +294,135 @@ Dans le tableau de bord, un bandeau *Mode local* rappelle l'IP du mini-PC sur la
 Chaque routeur indique son *Accès* : *Réseau local* (adresse IPv4 privée du MikroTik obligatoire,
 les adresses publiques sont refusées) ou *Tunnel WireGuard* (mode cloud). Le script de
 provisionnement s'adapte automatiquement à l'accès choisi.
+
+## 10. Double authentification (2FA)
+
+Chaque compte (administrateur, opérateur, revendeur) peut activer un deuxième facteur dans
+**Paramètres → Double authentification** :
+
+1. saisir son mot de passe puis *Configurer* ;
+2. scanner le QR code avec une application TOTP (Google Authenticator, Microsoft Authenticator,
+   Aegis, 2FAS, 1Password…) et saisir le code à 6 chiffres ;
+3. **noter les 10 codes de secours** (usage unique, affichés une seule fois).
+
+À la connexion, après le mot de passe, le code de l'application est demandé (ou un code de secours).
+Les autres sessions ouvertes sont déconnectées à l'activation. Protections : un code déjà utilisé
+est refusé (rejeu), tolérance ±30 s d'horloge, erreurs comptées dans le verrouillage du compte,
+secret chiffré en base, codes de secours hachés.
+
+Téléphone perdu : utiliser un code de secours ; sinon un administrateur clique *Retirer la 2FA*
+dans **Utilisateurs**, ou sur le serveur : `docker compose exec api python -m app.cli reset-2fa email`.
+Recommandé : activer la 2FA sur tous les comptes administrateur.
+
+
+## 11. Codes promo
+
+Menu **Codes promo** (création par un administrateur, consultation par les opérateurs). Le client
+saisit le code sur la page d'achat en ligne (*Code promo / Kòd pwomo*).
+
+- Rabais en **%** ou **montant fixe** (HTG et/ou USD selon le moyen de paiement choisi).
+- Limites : forfaits concernés (aucun = tous), nombre d'utilisations (0 = illimité), début / fin,
+  valable ou non pour un renouvellement.
+- Une utilisation est comptée quand le paiement est **confirmé** (une seule fois, même si le
+  fournisseur confirme deux fois). Deux clients qui paient en même temps la dernière utilisation
+  peuvent tous deux l'obtenir : la limite peut être dépassée de quelques unités.
+- Le prix payé fait foi dans les ventes, le relevé des paiements et les statistiques du code
+  (montant encaissé et rabais accordé).
+- Un paiement en ligne ne peut pas être gratuit : le montant après rabais doit rester ≥ 1 HTG ou
+  0,50 USD. Pour offrir un code, générez-le dans *Codes Wi-Fi*.
+- Supprimer un code déjà utilisé le désactive seulement (l'historique est conservé).
+- Les essais de codes sont limités par adresse IP (anti-devinette).
+
+## 12. Rapports comptables et dépenses
+
+Menu **Rapports** (administrateurs et opérateurs). Période en dates d'Haïti (par défaut : mois en
+cours, 400 jours maximum), filtre par routeur.
+
+- **Recettes** (HTG et USD séparés), **commissions** des revendeurs, **rabais** des codes promo,
+  **dépenses**, **bénéfice** = recettes − commissions − dépenses, et bénéfice total en équivalent HTG
+  au taux de *Paramètres → Devise* (indicatif).
+- Répartition par forfait, revendeur, routeur et canal de vente ; courbe des recettes par jour.
+- **Dépenses** (administrateur) : date, catégorie (starlink, electricite, materiel, salaire, loyer,
+  transport, autre ou libre), description, montant HTG/USD, routeur facultatif (pour le bénéfice par
+  site).
+- **Export Excel** (.xlsx : résumé, par jour, par forfait/routeur/revendeur/canal, dépenses, détail
+  des ventes jusqu'à 50 000 lignes) et **export PDF** (résumé imprimable), en FR/HT/EN selon la langue
+  de l'interface. Chaque export est inscrit dans le journal d'audit.
+- **Relevé revendeur (PDF)** : bouton *Relevé PDF* dans *Revendeurs* (et dans l'espace du
+  revendeur pour son propre compte) : soldes d'ouverture et de clôture (portefeuille et montant dû),
+  ventes, commissions, toutes les opérations du mois. Autre période :
+  `/api/reports/resellers/<id>/statement?date_from=2026-11-01&date_to=2026-11-30`.
+
+Les montants viennent des ventes enregistrées (prix réellement payé) : une vente est comptée à la
+première connexion du client, ou au paiement pour les achats en ligne et les ventes au comptoir.
+
+## 13. Alerte si le serveur HitProSpot tombe
+
+Un serveur arrêté (coupure de courant, VPS en panne, Internet coupé) ne peut pas envoyer d'alerte
+lui-même : c'est un service **extérieur** qui doit remarquer son silence. Les codes Wi-Fi continuent
+de fonctionner sur le MikroTik pendant la panne ; seules les ventes en ligne et la supervision
+s'arrêtent.
+
+**Méthode 1 : heartbeat (recommandée).** Créez un contrôle sur un service de surveillance, par
+exemple Healthchecks.io (« Check », période 5 min, délai de grâce 5 min) ou un moniteur *Push*
+d'Uptime Kuma installé sur une autre machine. Copiez l'URL de ping (ex.
+`https://hc-ping.com/<uuid>` ou `https://kuma.example.com/api/push/<jeton>?status=up`) dans
+**Intégrations → Surveillance externe** puis *Tester*. Le worker appelle cette URL après chaque cycle
+réussi (au plus une fois par minute) ; si un cycle échoue (base de données, erreur interne), il
+n'appelle pas, et le service vous prévient par les canaux que vous y avez configurés (e-mail,
+Telegram, SMS… selon le service). L'URL contient un jeton : elle est chiffrée et jamais réaffichée.
+
+**Méthode 2 : sonde HTTP.** Un moniteur HTTP extérieur (UptimeRobot, Uptime Kuma…) interroge
+`https://votre-domaine/api/health/full` : réponse 200 si la base de données répond et si le worker a
+terminé un cycle depuis moins de 5 minutes (ou 3 intervalles de synchronisation), 503 sinon.
+`/api/health` (sans `/full`) indique seulement que l'API répond.
+
+Les alertes WhatsApp du module 4 restent utiles pour les **routeurs** ; elles ne peuvent pas signaler
+la panne du serveur qui les envoie.
+
+## 14. Application mobile (PWA) pour les revendeurs
+
+Le tableau de bord s'installe comme une application sur le téléphone, sans magasin d'applications :
+
+- **Android (Chrome, Edge, Samsung Internet)** : à l'ouverture de *Ma boutique*, un bandeau propose
+  *Installer* (ou menu ⋮ → *Installer l'application*).
+- **iPhone (Safari)** : *Partager* → *Sur l'écran d'accueil*.
+
+L'application s'ouvre en plein écran, avec l'icône HitProSpot et un raccourci *Vendre un code*.
+Hors connexion, l'interface s'affiche (bandeau rouge « hors ligne ») mais **aucune vente n'est
+possible** : vendre un code nécessite le serveur. Seule l'interface est mise en cache : les codes,
+ventes et jetons ne sont jamais stockés par le service worker ; le portail captif et l'achat en ligne
+ne passent pas par lui.
+
+Exige HTTPS avec un certificat reconnu (cas normal sur VPS avec un nom de domaine). En mode local
+(`tls internal`), le téléphone doit d'abord faire confiance à l'autorité de Caddy, sinon
+l'installation n'est pas proposée ; le site reste utilisable dans le navigateur.
+
+## 15. Application client (téléphone des clients)
+
+Adresse : `https://votre-domaine/app/` ; un lien « 📱 Application Wi-Fi » apparaît sur la page de
+connexion du hotspot (après la mise à jour, cliquez **Installer le portail** sur la fiche
+du routeur pour que le lien apparaisse). Réglages : **Paramètres → Application client**.
+
+**Gratuite sur le Wi-Fi :** le domaine du serveur est déjà dans le *walled garden* du hotspot
+(script hotspot) ; l'application et le paiement s'ouvrent donc sans code. Le reste d'Internet reste
+bloqué jusqu'à la connexion.
+
+Fonctions :
+
+1. **Acheter** un code (mêmes moyens de paiement et codes promo que la page d'achat). La commande
+   est gardée sur le téléphone : au retour du paiement, le code s'ajoute tout seul dans *Mes codes*.
+2. **Se connecter en un geste** (bouton *Konekte*, sans taper le code).
+3. **Temps et données restants**, bouton **Renouveler** (le client garde son code).
+4. **Mes codes** : codes achetés dans l'application ou ajoutés à la main (codes vendus par un
+   revendeur), gardés sur le téléphone uniquement (pas de compte client).
+5. **Alerte avant la fin** (Web Push, 15 min par défaut) : envoyée par le worker aux téléphones
+   qui l'ont activée. Le téléphone la reçoit s'il a Internet (connecté au Wi-Fi avec son code, ou en
+   données mobiles). iPhone : application installée sur l'écran d'accueil, iOS 16.4 ou plus.
+6. Langues kreyòl / français / anglais, bouton WhatsApp du support, politique de confidentialité.
+
+Sécurité : les recherches de codes inconnus sont limitées (20 par adresse IP et 200 par routeur
+toutes les 15 min / heure) ; le code d'une commande n'est montré qu'avec le jeton reçu à l'achat ;
+les alertes ne partent que vers les services push des navigateurs (Google, Mozilla, Apple, Microsoft).
+
+Version **Play Store** : voir [PLAY_STORE.md](PLAY_STORE.md).

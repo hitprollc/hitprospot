@@ -60,6 +60,23 @@ def update_user(user_id: int, data: UserIn, db: Session = Depends(get_db), me: U
     return u
 
 
+@router.post("/{user_id}/reset-2fa", response_model=UserOut)
+def reset_2fa(user_id: int, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    """Téléphone perdu : l'administrateur retire la double authentification d'un autre compte."""
+    from ..services import totp
+
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(404)
+    if u.id == me.id:
+        raise HTTPException(400, "Utilisez vos codes de secours, ou la commande reset-2fa sur le serveur")
+    totp.disable(u)
+    u.token_version = (u.token_version or 0) + 1
+    audit(db, me, "mfa_reset", "user", u.id)
+    db.commit()
+    return u
+
+
 @router.delete("/{user_id}", status_code=204)
 def delete_user(user_id: int, db: Session = Depends(get_db), me: User = Depends(admin_only)):
     if user_id == me.id:

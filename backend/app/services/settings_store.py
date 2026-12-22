@@ -60,6 +60,14 @@ DEFAULTS: dict[str, Any] = {
         "saturation_cooldown_minutes": 60,
         "daily_report": True,
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
+        "customer_codes": False,  # envoyer le code (ou le renouvellement) au client après paiement en ligne
+    },
+    "client_app": {
+        "enabled": True,  # application client (PWA) servie sur /app
+        "expiry_warning_minutes": 15,  # alerte push avant l'expiration (0 = désactivée)
+        "support_whatsapp": "",  # numéro affiché dans l'application (bouton « Écrire sur WhatsApp »)
+        "android_package": "",  # application Play Store (TWA) : nom du paquet, ex. ht.hitprospot.wifi
+        "android_sha256": "",  # empreintes SHA-256 du certificat de signature (séparées par des virgules)
     },
     "backups": {
         "enabled": True,

@@ -61,6 +61,11 @@ def test_integration(name: str, db: Session = Depends(get_db), _: User = Depends
             return {"ok": True, "message": f"Écriture et suppression réussies dans {conf['s3_bucket']}"}
         except Exception as e:  # botocore
             return {"ok": False, "message": f"Erreur S3 : {e}"[:500]}
+    if name == "monitoring":
+        from ..services.heartbeat import ping
+
+        ok, msg = ping(db, force=True)
+        return {"ok": ok, "message": msg}
     if name not in PROVIDERS or name == "demo":
         raise HTTPException(400, "Test disponible pour les fournisseurs de paiement")
     try:

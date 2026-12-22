@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, openPdf } from '../lib/api'
 import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money } from '../lib/format'
@@ -8,6 +8,8 @@ import { useToast } from '../lib/toast'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Stat } from '../components/ui'
 import { Icon } from '../components/icons'
 import { TxTable } from '../components/ResellerTx'
+import SendWhatsApp from '../components/SendWhatsApp'
+import InstallApp from '../components/InstallApp'
 
 type Me = {
   reseller: any
@@ -62,6 +64,7 @@ export default function MyShop() {
 
   return (
     <>
+      <InstallApp />
       <PageHeader title={r.name} subtitle={t('my_shop')}
         actions={data.routers.length > 1 && <Select value={rid} onChange={(e) => setRouterId(Number(e.target.value))}>
           {data.routers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.online ? '' : ' (hors ligne)'}</option>)}</Select>} />
@@ -110,13 +113,14 @@ export default function MyShop() {
         {data.permissions.view_sessions && <Link to="/sessions"><Button variant="secondary">{t('sessions')}</Button></Link>}
       </div>
 
-      <Card className="mt-6" title={t('transactions')}><TxTable key={txKey} url="/api/reseller/transactions?size=50" /></Card>
+      <Card className="mt-6" title={t('transactions')} action={<Button size="sm" variant="secondary" onClick={() => openPdf(`/api/reseller/statement?lang=${lang}`, 'releve.pdf').catch((e) => toast(e.message, 'err'))}>{t('rp_statement')}</Button>}><TxTable key={txKey} url="/api/reseller/transactions?size=50" /></Card>
 
       <Modal open={!!sold} onClose={() => setSold(null)} title={t('sold_code')}>
         {sold && <div className="space-y-3 text-center">
           <div className="font-mono text-4xl font-bold tracking-widest">{sold.code}</div>
           {sold.password && sold.password !== sold.code && <div className="font-mono text-lg">{t('password')} : {sold.password}</div>}
           <p className="text-sm text-slate-500">{t('give_code')}</p>
+          <SendWhatsApp voucherId={sold.id} />
           <Button onClick={() => setSold(null)}>OK</Button>
         </div>}
       </Modal>

@@ -78,6 +78,9 @@ SCHEMA: dict[str, dict[str, F]] = {
         "s3_access_key": F("backup_s3_access_key"),
         "s3_secret_key": F("backup_s3_secret_key", secret=True),
     },
+    "monitoring": {
+        "heartbeat_url": F("heartbeat_url", secret=True, kind="url"),  # contient un jeton
+    },
     "wireguard": {
         "endpoint": F("wg_endpoint"),
         "port": F("wg_port", kind="int"),

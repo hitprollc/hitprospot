@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     zelle_instructions: str = ""
 
     # Notifications WhatsApp (API officielle WhatsApp Business Cloud de Meta)
+    # Surveillance externe : URL « heartbeat » appelée à chaque cycle du worker
+    # (Healthchecks.io, Uptime Kuma « Push », Better Stack…). Sans appel, le service externe alerte.
+    heartbeat_url: str = ""
     # Sauvegardes (module 8)
     backup_dir: str = "/var/backups/hitprospot"
     backup_passphrase: str = ""  # phrase secrète de chiffrement des archives (à conserver hors du serveur)

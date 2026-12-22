@@ -26,9 +26,9 @@ export default function Users() {
       <Table head={[t('name'), t('email'), t('role'), t('reseller'), t('last_seen'), '']}>
         {data?.map((u) => (
           <tr key={u.id} className={u.is_active ? '' : 'opacity-50'}>
-            <Td className="font-medium">{u.full_name}</Td><Td>{u.email}</Td><Td><Badge color={u.role === 'admin' ? 'blue' : 'gray'}>{t('role_' + u.role)}</Badge></Td>
+            <Td className="font-medium">{u.full_name}</Td><Td>{u.email}</Td><Td><div className="flex gap-1"><Badge color={u.role === 'admin' ? 'blue' : 'gray'}>{t('role_' + u.role)}</Badge>{u.totp_enabled && <Badge color="green">2FA</Badge>}</div></Td>
             <Td>{resellers?.find((r) => r.id === u.reseller_id)?.name || '—'}</Td><Td>{dateTime(u.last_login_at, lang)}</Td>
-            <Td className="text-right"><Button size="sm" variant="ghost" onClick={() => setForm({ ...u, password: '' })}>{t('edit')}</Button></Td>
+            <Td className="text-right">{u.totp_enabled && <Button size="sm" variant="ghost" onClick={() => confirm(t('mfa_confirm_reset')) && api(`/api/users/${u.id}/reset-2fa`, { method: 'POST' }).then(reload, (e) => toast(e.message, 'err'))}>{t('mfa_reset')}</Button>}<Button size="sm" variant="ghost" onClick={() => setForm({ ...u, password: '' })}>{t('edit')}</Button></Td>
           </tr>
         ))}
       </Table>

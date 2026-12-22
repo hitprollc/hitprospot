@@ -19,15 +19,20 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 | Renouvellement | Prolongation d'un code sans le changer (manuel, revendeur ou paiement en ligne), appliquée par script sur le MikroTik |
 | Tickets | **PDF** A4 et imprimante thermique 58/80 mm, **QR code de connexion automatique**, logo, instructions FR/HT/EN |
 | Ventes | Vente enregistrée à la 1re connexion (ou au paiement en ligne), filtres, totaux HTG / USD |
+| Rapports | Recettes, commissions, dépenses, **bénéfice**, par forfait / revendeur / routeur / canal ; export **Excel** et **PDF** ; relevé de compte revendeur |
+| Codes promo | Rabais en % ou montant fixe sur l'achat en ligne : forfaits, dates, nombre d'utilisations, statistiques |
 | Revendeurs | Portefeuille prépayé ou postpayé, commission par forfait, permissions, historique des transactions, espace revendeur (vente, génération, renouvellement) |
 | Starlink / multi-WAN | Débit, latence, perte, disponibilité, coupures et consommation par lien, tests de débit, script de secours automatique / répartition (PCC) |
 | Bande passante | File de répartition équitable sur la capacité réelle, consommation par client en temps réel, gros consommateurs |
-| Notifications | WhatsApp Business Cloud API (officielle) : routeur coupé / rétabli, saturation, rapport journalier |
+| Notifications | WhatsApp Business Cloud API (officielle) : routeur coupé / rétabli, saturation, rapport journalier, **envoi du code au client** après paiement ou par le vendeur |
+| Surveillance | Heartbeat vers un service externe (Healthchecks.io, Uptime Kuma…) et `/api/health/full` : alerte si le serveur HitProSpot tombe |
 | Sauvegardes | Quotidiennes, chiffrées AES-256 (base + configurations MikroTik), locales et S3, rétention, vérification, restauration en ligne de commande |
 | Portail captif | Pages login / status / logout générées et installées sur le routeur, FR / EN / Kreyòl, couleurs, logo, liste des forfaits, achat en ligne |
 | Paiements | MonCash, Stripe, PayPal, Cash App (Square) automatiques ; Zelle avec validation manuelle ; NatCash (point d'intégration prêt) ; tous configurables dans le menu Intégrations |
-| Sécurité | JWT, mots de passe bcrypt, secrets chiffrés (Fernet), anti-force brute, rôles admin / opérateur / revendeur, journal d'audit, API routeur accessible uniquement via le tunnel |
+| Sécurité | **Double authentification (TOTP)** avec codes de secours, JWT, mots de passe bcrypt, secrets chiffrés (Fernet), anti-force brute, rôles admin / opérateur / revendeur, journal d'audit, API routeur accessible uniquement via le tunnel |
 | Langues | Interface complète en français, anglais et créole haïtien |
+| Mobile | Application installable (**PWA**) pour les revendeurs, Android et iPhone |
+| Application client | `/app` : achat, connexion en un geste, temps et données restants, renouvellement, alerte avant la fin ; **gratuite sur le Wi-Fi** (walled garden) ; publiable sur le **Play Store** ([guide](docs/PLAY_STORE.md)) |
 | Démo | Routeur simulé + 30 jours d'historique pour tester avant de recevoir le MikroTik |
 
 ## Démarrage rapide

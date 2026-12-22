@@ -1,5 +1,5 @@
 """Espace revendeur : tableau de bord, portefeuille, génération et vente de codes selon ses permissions."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -149,3 +149,19 @@ def renew(data: ResellerRenewIn, db: Session = Depends(get_db), user: User = Dep
     audit(db, user, "renew", "voucher", v.id, code=v.code, plan=plan.code, reseller=r.id)
     db.commit()
     return out(db, apply_now(db, ren))
+
+
+@router.get("/statement")
+def my_statement(date_from: date | None = None, date_to: date | None = None, lang: str = "fr",
+                 db: Session = Depends(get_db), user: User = Depends(reseller_user)):
+    """Relevé de compte PDF du revendeur connecté."""
+    from fastapi.responses import Response
+
+    from ..services import accounting as acc
+    from .reports import period
+
+    r = _me(db, user)
+    s, e = period(date_from, date_to)
+    pdf = acc.statement_pdf(db, acc.statement(db, r, s, e), lang)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="releve-{s}-{e}.pdf"'})

@@ -8,13 +8,14 @@ Principes :
 from __future__ import annotations
 
 import enum
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -83,6 +84,11 @@ class User(TimestampMixin, Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Incrémenté à chaque changement de mot de passe / rôle : invalide les anciens jetons
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Double authentification TOTP (secret chiffré ; codes de secours hachés, usage unique)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    totp_secret: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    totp_recovery: Mapped[str] = mapped_column(Text, default="", server_default="")
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     reseller: Mapped[Reseller | None] = relationship(foreign_keys=[reseller_id])
 
@@ -327,6 +333,9 @@ class Payment(TimestampMixin, Base):
     # jeton secret donnant accès à la page de résultat (affichage du code)
     access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")
+    # code promo appliqué : amount = prix du forfait - discount
+    promo_id: Mapped[int | None] = mapped_column(ForeignKey("promo_codes.id", ondelete="SET NULL"))
+    discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
     provider_reference: Mapped[str] = mapped_column(String(128), default="")
     raw: Mapped[dict] = mapped_column(JSON, default=dict)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -334,6 +343,65 @@ class Payment(TimestampMixin, Base):
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
     voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
+
+
+class PushSubscription(Base):
+    """Abonnement Web Push d'un téléphone (application client) : alerte avant l'expiration d'un code."""
+
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)  # URL du service push du navigateur
+    p256dh: Mapped[str] = mapped_column(String(255))
+    auth: Mapped[str] = mapped_column(String(64))
+    lang: Mapped[str] = mapped_column(String(5), default="fr")
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PushTarget(Base):
+    """Code suivi par un abonnement (le même téléphone peut suivre plusieurs codes)."""
+
+    __tablename__ = "push_targets"
+    __table_args__ = (UniqueConstraint("subscription_id", "voucher_id", name="uq_push_target"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    subscription_id: Mapped[int] = mapped_column(ForeignKey("push_subscriptions.id", ondelete="CASCADE"), index=True)
+    voucher_id: Mapped[int] = mapped_column(ForeignKey("vouchers.id", ondelete="CASCADE"), index=True)
+    # échéance pour laquelle l'alerte a été envoyée (un renouvellement repousse l'échéance : nouvelle alerte)
+    notified_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Expense(TimestampMixin, Base):
+    """Dépense d'exploitation (abonnement Starlink, électricité, matériel…) pour le calcul du bénéfice."""
+
+    __tablename__ = "expenses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    spent_on: Mapped[date] = mapped_column(Date, index=True)  # date locale (Haïti)
+    category: Mapped[str] = mapped_column(String(40), default="autre")
+    description: Mapped[str] = mapped_column(String(255), default="")
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class PromoCode(TimestampMixin, Base):
+    """Code promo saisi par le client lors de l'achat en ligne (rabais en % ou montant fixe)."""
+
+    __tablename__ = "promo_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(30), unique=True, index=True)  # stocké en majuscules
+    percent: Mapped[int] = mapped_column(Integer, default=0)  # 1-100 ; 0 = montant fixe
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    plan_ids: Mapped[list] = mapped_column(JSON, default=list)  # vide = tous les forfaits
+    renewals: Mapped[bool] = mapped_column(Boolean, default=True)  # valable aussi pour un renouvellement
+    max_uses: Mapped[int] = mapped_column(Integer, default=0)  # 0 = illimité
+    uses: Mapped[int] = mapped_column(Integer, default=0)  # paiements confirmés
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str] = mapped_column(String(255), default="")
 
 
 class Renewal(Base):

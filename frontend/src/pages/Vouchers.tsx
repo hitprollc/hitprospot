@@ -4,7 +4,8 @@ import { api, openPdf } from '../lib/api'
 import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { bytes, dateTime, money } from '../lib/format'
-import { Badge, Button, Input, PageHeader, Select, Table, Td } from '../components/ui'
+import { Badge, Button, Input, Modal, PageHeader, Select, Table, Td } from '../components/ui'
+import SendWhatsApp from '../components/SendWhatsApp'
 import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
 import GenerateModal from '../components/GenerateModal'
@@ -22,6 +23,7 @@ export default function Vouchers() {
   const [q, setQ] = useState('')
   const [gen, setGen] = useState(false)
   const [renew, setRenew] = useState<any | null>(null)
+  const [wa, setWa] = useState<any | null>(null)
   const status = sp.get('status') || ''
   const router = sp.get('router_id') || ''
   const plan = sp.get('plan_id') || ''
@@ -65,6 +67,7 @@ export default function Vouchers() {
                 {v.status === 'new' && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'sell')}>{t('mark_sold')}</Button>}
                 {['new', 'active', 'expired'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => setRenew(v)}>{t('renew')}</Button>}
                 {['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => openPdf(`/api/tickets/pdf?ids=${v.id}&fmt=80&currency=${currency}&lang=${lang}`, `ticket-${v.code}.pdf`).catch((e) => toast(e.message, 'err'))}>{t('ticket')}</Button>}
+                {['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => setWa(v)}>WhatsApp</Button>}
                 {v.bound_mac && ['active', 'new'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => confirm(t('confirm_reset_device')) && act(v.id, 'reset-device')}>{t('reset_device')}</Button>}
                 {['new', 'active', 'disabled'].includes(v.status) && <Button size="sm" variant="dangerGhost" onClick={() => confirm(t('confirm_delete')) && act(v.id, '', 'DELETE')}>{t('delete')}</Button>}
               </>}
@@ -80,6 +83,9 @@ export default function Vouchers() {
         </div>
       )}
       <GenerateModal open={gen} onClose={() => setGen(false)} onDone={reload} />
+      <Modal open={!!wa} onClose={() => setWa(null)} title={`WhatsApp · ${wa?.code ?? ''}`}>
+        {wa && <div className="space-y-3"><p className="text-sm text-slate-500">{t('wa_send_help')}</p><SendWhatsApp voucherId={wa.id} /></div>}
+      </Modal>
       <RenewModal voucher={renew} onClose={() => setRenew(null)} onDone={reload} />
     </>
   )

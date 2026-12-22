@@ -20,6 +20,7 @@ $(endif)
 <button class="btn" type="submit" data-t="connect">Se connecter</button>
 </form>
 {% if portal.online_payment and buy_url %}<a class="btn alt" href="{{ buy_url }}" data-t="buy">Acheter un code en ligne</a>{% endif %}
+{% if app_url %}<a href="{{ app_url }}" style="display:block;text-align:center;margin-top:10px;font-size:14px;color:var(--p)">📱 Application Wi-Fi / App Wi-Fi</a>{% endif %}
 {% if portal.show_plans and plans %}
 <h2 style="font-size:15px;margin-top:22px" data-t="plans">Nos forfaits</h2>
 <div class="plans">{% for p in plans %}<div class="plan" style="--c:{{ p.color }}"><b>{{ p.name }}</b><span>{{ p.summary }}</span><div class="pr">{{ p.price_label }}</div></div>{% endfor %}</div>

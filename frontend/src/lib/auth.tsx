@@ -14,11 +14,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getToken()) return
     api<User>('/api/auth/me').then(setUser, () => setUser(null)).finally(() => setLoading(false))
   }, [])
+  /** Renvoie le jeton intermédiaire si la double authentification est demandée. */
   const login = async (email: string, password: string) => {
-    const r = await api<{ access_token: string; user: User }>('/api/auth/login', { body: { email, password } })
+    const r = await api<{ access_token: string; user: User; mfa_required?: boolean; mfa_token?: string }>('/api/auth/login', { body: { email, password } })
+    if (r.mfa_required) return r.mfa_token ?? ''
+    setToken(r.access_token)
+    setUser(r.user)
+    return null
+  }
+  const loginMfa = async (mfa_token: string, code: string) => {
+    const r = await api<{ access_token: string; user: User }>('/api/auth/login/2fa', { body: { mfa_token, code } })
     setToken(r.access_token)
     setUser(r.user)
   }
   const logout = () => { setToken(null); setUser(null) }
-  return <AuthCtx.Provider value={{ user, loading, login, logout, refresh }}>{children}</AuthCtx.Provider>
+  return <AuthCtx.Provider value={{ user, loading, login, loginMfa, logout, refresh }}>{children}</AuthCtx.Provider>
 }

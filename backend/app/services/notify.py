@@ -122,6 +122,60 @@ def notify(db: Session, kind: str, text: str, router: Router | None = None, dedu
     return out
 
 
+# --- Envoi du code au client (après paiement en ligne, ou par le vendeur) -------------------
+def customer_phone(raw: str) -> str:
+    """Numéro WhatsApp du client (format international, chiffres). 8 chiffres = numéro haïtien (+509)."""
+    if "@" in (raw or ""):
+        return ""
+    digits = re.sub(r"\D", "", raw or "")
+    if len(digits) == 8:
+        digits = "509" + digits
+    return digits if 10 <= len(digits) <= 15 else ""
+
+
+def sender_configured(cfg: dict) -> bool:
+    """Numéro d'envoi prêt (les destinataires des alertes ne sont pas nécessaires ici)."""
+    return bool(cfg.get("phone_number_id") and cfg.get("access_token")) and (
+        cfg.get("mode") == "text" or bool(cfg.get("template")))
+
+
+def code_message(code: str, plan_name: str, renewed: bool = False, expires: str = "") -> str:
+    if renewed:
+        return f"Votre code Wi-Fi {code} est renouvelé ({plan_name}){' jusqu’au ' + expires if expires else ''}. Mèsi !"
+    return f"Votre code Wi-Fi : {code} ({plan_name}). Connectez-vous au Wi-Fi puis saisissez ce code. Mèsi !"
+
+
+def send_customer_code(db: Session, phone: str, voucher: Voucher, plan_name: str, *, renewed: bool = False,
+                       dedup_key: str = "", force: bool = False, client: httpx.Client | None = None) -> Notification | None:
+    """Envoie le code au client. Sans réglage activé ni numéro valide, n'envoie rien (None).
+
+    force=True : envoi demandé explicitement par un vendeur (ignore le réglage automatique)."""
+    if not force and not get_setting(db, "notifications").get("customer_codes"):
+        return None
+    to = customer_phone(phone)
+    if not to:
+        return None
+    if dedup_key and db.execute(select(Notification.id).where(Notification.dedup_key == dedup_key,
+                                                             Notification.status == "sent")).first():
+        return None  # déjà envoyé (paiement confirmé deux fois)
+    cfg = integrations.get(db, "whatsapp")
+    exp = voucher.expires_at.astimezone(TZ).strftime("%d/%m %H:%M") if renewed and voucher.expires_at else ""
+    text = code_message(voucher.code, plan_name, renewed, exp)
+    n = Notification(kind="customer_renewal" if renewed else "customer_code", router_id=voucher.router_id,
+                     recipient=to, message=text.replace(voucher.code, "•" * len(voucher.code)), dedup_key=dedup_key)
+    if not sender_configured(cfg):
+        n.status, n.error = "skipped", "WhatsApp non configuré"
+    else:
+        try:
+            n.provider_id = send_whatsapp(cfg, to, text, client)
+        except NotifyError as e:
+            n.status, n.error = "failed", str(e)[:500]
+            log.warning("envoi du code au client : %s", e)
+    db.add(n)
+    db.commit()
+    return n
+
+
 # --- Alertes calculées par le worker --------------------------------------------------------
 def _aware(dt: datetime | None) -> datetime | None:
     if dt is None:

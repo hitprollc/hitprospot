@@ -5,6 +5,7 @@ import time
 
 from .config import get_settings
 from .db import SessionLocal
+from .services import heartbeat
 from .services.backups import maybe_run_scheduled
 from .services.notify import check_alerts
 from .services.payments import check_pending, reconcile
@@ -28,6 +29,7 @@ def main() -> None:
     while running:
         started = time.time()
         db = SessionLocal()
+        cycle_ok, cycle_err = True, ""
         try:
             for r in sync_all(db):
                 if r.get("error"):
@@ -48,13 +50,26 @@ def main() -> None:
                 db.rollback()
                 log.exception("sauvegarde automatique")
             try:
+                from .services.webpush import check_expiring
+
+                n = check_expiring(db)
+                if n:
+                    log.info("%s alerte(s) d'expiration envoyée(s) aux téléphones", n)
+            except Exception:
+                db.rollback()
+                log.exception("alertes push")
+            try:
                 check_alerts(db)
             except Exception:  # une alerte ne doit jamais bloquer la synchro
                 db.rollback()
                 log.exception("notifications")
-        except Exception:
+        except Exception as e:
+            cycle_ok, cycle_err = False, str(e)
+            db.rollback()
             log.exception("cycle de synchronisation")
         finally:
+            # surveillance externe : appelée seulement si le cycle s'est bien déroulé
+            heartbeat.beat(db, cycle_ok, cycle_err)
             db.close()
         while running and time.time() - started < interval:
             time.sleep(1)
