@@ -379,3 +379,21 @@ terminé un cycle depuis moins de 5 minutes (ou 3 intervalles de synchronisation
 
 Les alertes WhatsApp du module 4 restent utiles pour les **routeurs** ; elles ne peuvent pas signaler
 la panne du serveur qui les envoie.
+
+## 14. Application mobile (PWA) pour les revendeurs
+
+Le tableau de bord s'installe comme une application sur le téléphone, sans magasin d'applications :
+
+- **Android (Chrome, Edge, Samsung Internet)** : à l'ouverture de *Ma boutique*, un bandeau propose
+  *Installer* (ou menu ⋮ → *Installer l'application*).
+- **iPhone (Safari)** : *Partager* → *Sur l'écran d'accueil*.
+
+L'application s'ouvre en plein écran, avec l'icône HitProSpot et un raccourci *Vendre un code*.
+Hors connexion, l'interface s'affiche (bandeau rouge « hors ligne ») mais **aucune vente n'est
+possible** : vendre un code nécessite le serveur. Seule l'interface est mise en cache : les codes,
+ventes et jetons ne sont jamais stockés par le service worker ; le portail captif et l'achat en ligne
+ne passent pas par lui.
+
+Exige HTTPS avec un certificat reconnu (cas normal sur VPS avec un nom de domaine). En mode local
+(`tls internal`), le téléphone doit d'abord faire confiance à l'autorité de Caddy, sinon
+l'installation n'est pas proposée ; le site reste utilisable dans le navigateur.

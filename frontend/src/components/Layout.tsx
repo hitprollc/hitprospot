@@ -5,6 +5,7 @@ import { useI18n, type Lang } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { Icon } from './icons'
 import { cx } from '../lib/cx'
+import OfflineBanner from './OfflineBanner'
 
 const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/', key: 'dashboard', icon: 'dashboard' },
@@ -78,6 +79,7 @@ export default function Layout() {
           </div>
           <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title={t('logout')}><Icon name="logout" className="h-4 w-4" /></button>
         </header>
+        <OfflineBanner />
         {settings?.system?.demo_mode && (
           <div className="no-print bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-1.5 text-center text-xs font-medium text-amber-950">{t('demo_banner')}</div>
         )}

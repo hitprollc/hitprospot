@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Stat } fr
 import { Icon } from '../components/icons'
 import { TxTable } from '../components/ResellerTx'
 import SendWhatsApp from '../components/SendWhatsApp'
+import InstallApp from '../components/InstallApp'
 
 type Me = {
   reseller: any
@@ -63,6 +64,7 @@ export default function MyShop() {
 
   return (
     <>
+      <InstallApp />
       <PageHeader title={r.name} subtitle={t('my_shop')}
         actions={data.routers.length > 1 && <Select value={rid} onChange={(e) => setRouterId(Number(e.target.value))}>
           {data.routers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.online ? '' : ' (hors ligne)'}</option>)}</Select>} />

@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 import os
 
 from fastapi import FastAPI, Request
@@ -81,9 +82,12 @@ STATIC = os.environ.get("HPS_STATIC_DIR", os.path.join(os.path.dirname(__file__)
 if os.path.isdir(STATIC):
     app.mount("/assets", StaticFiles(directory=os.path.join(STATIC, "assets")), name="assets")
 
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
+    NO_CACHE = {"Cache-Control": "no-cache"}  # toujours revalidés : mises à jour visibles tout de suite
+
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
         f = os.path.join(STATIC, path)
         if path and os.path.isfile(f) and os.path.realpath(f).startswith(os.path.realpath(STATIC)):
-            return FileResponse(f)
-        return FileResponse(os.path.join(STATIC, "index.html"))
+            return FileResponse(f, headers=NO_CACHE if path in ("sw.js", "manifest.webmanifest", "index.html") else None)
+        return FileResponse(os.path.join(STATIC, "index.html"), headers=NO_CACHE)
