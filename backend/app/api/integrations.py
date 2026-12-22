@@ -33,6 +33,16 @@ def write_integration(name: str, values: dict = Body(...), db: Session = Depends
 
 @router.post("/{name}/test")
 def test_integration(name: str, db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    if name == "whatsapp":
+        from ..services.notify import configured, notify
+
+        if not configured(integrations.get(db, "whatsapp")):
+            return {"ok": False, "message": "Renseignez l'ID du numéro, le jeton, les destinataires et le modèle"}
+        res = notify(db, "test", "Message de test HitProSpot : les notifications WhatsApp fonctionnent.")
+        failed = [n for n in res if n.status != "sent"]
+        if failed:
+            return {"ok": False, "message": failed[0].error}
+        return {"ok": True, "message": f"Envoyé à {len(res)} destinataire(s)"}
     if name not in PROVIDERS or name == "demo":
         raise HTTPException(400, "Test disponible pour les fournisseurs de paiement")
     try:

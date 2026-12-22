@@ -5,6 +5,7 @@ import time
 
 from .config import get_settings
 from .db import SessionLocal
+from .services.notify import check_alerts
 from .services.payments import check_pending, reconcile
 from .services.sync import sync_all
 
@@ -38,6 +39,11 @@ def main() -> None:
             rec = reconcile(db)
             if rec["recovered"] or rec["errors"]:
                 log.warning("réconciliation des paiements : %s", rec)
+            try:
+                check_alerts(db)
+            except Exception:  # une alerte ne doit jamais bloquer la synchro
+                db.rollback()
+                log.exception("notifications")
         except Exception:
             log.exception("cycle de synchronisation")
         finally:

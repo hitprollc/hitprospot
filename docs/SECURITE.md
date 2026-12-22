@@ -62,6 +62,7 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 | MonCash sandbox puis live | Identifiants marchands requis |
 | Stripe, PayPal, Cash App (Square) | Comptes de test requis |
 | NatCash | Documentation marchande officielle Natcom requise |
+| WhatsApp Business Cloud API | Compte Meta Business, numéro, jeton et modèle approuvé requis ; requêtes vérifiées par tests sans envoi réel |
 
 ## 5. Protocole de validation sur MikroTik physique
 

@@ -49,6 +49,18 @@ DEFAULTS: dict[str, Any] = {
         "a4_columns": 4,
         "format": "a4",  # a4 | 58 | 80
     },
+    "notifications": {
+        "enabled": False,
+        "router_down": True,
+        "router_down_minutes": 5,  # délai avant alerte (évite les fausses alertes)
+        "router_up": True,
+        "saturation": True,
+        "saturation_cpu": 90,  # % CPU du routeur
+        "saturation_clients": 0,  # nombre de clients connectés (0 = désactivé)
+        "saturation_cooldown_minutes": 60,
+        "daily_report": True,
+        "daily_report_hour": 21,  # heure locale (Port-au-Prince)
+    },
     "payments": {
         "moncash_enabled": False,
         "natcash_enabled": False,

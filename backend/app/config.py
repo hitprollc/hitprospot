@@ -56,6 +56,15 @@ class Settings(BaseSettings):
     zelle_recipient_name: str = ""
     zelle_instructions: str = ""
 
+    # Notifications WhatsApp (API officielle WhatsApp Business Cloud de Meta)
+    whatsapp_api_version: str = "v25.0"
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_recipients: str = ""  # numéros au format international, séparés par des virgules
+    whatsapp_mode: str = "template"  # template (recommandé) | text (fenêtre de 24 h uniquement)
+    whatsapp_template: str = ""  # modèle approuvé avec UN paramètre {{1}} dans le corps
+    whatsapp_template_lang: str = "fr"
+
     @property
     def is_production(self) -> bool:
         return self.env == "production"

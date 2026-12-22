@@ -351,6 +351,23 @@ class Renewal(Base):
     plan: Mapped[Plan] = relationship(foreign_keys=[plan_id])
 
 
+class Notification(Base):
+    """Journal des notifications envoyées (WhatsApp) : alertes routeur, saturation, rapports."""
+
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20), default="whatsapp")
+    kind: Mapped[str] = mapped_column(String(30), index=True)  # router_down | router_up | saturation | daily_report | test
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(40), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="sent")  # sent | failed | skipped
+    provider_id: Mapped[str] = mapped_column(String(128), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    dedup_key: Mapped[str] = mapped_column(String(80), default="", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class PaymentEvent(Base):
     """Journal des événements d'un paiement (création, retours, vérifications, erreurs, réconciliation)."""
 

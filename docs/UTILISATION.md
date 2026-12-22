@@ -120,3 +120,43 @@ net sur les imprimantes thermiques.
 Les PDF 58 / 80 mm ont la largeur exacte du rouleau et une page par ticket (hauteur ajustée au
 contenu). Dans la boîte d'impression, choisir l'imprimante thermique, taille « réelle » / 100 %,
 sans marges. Un repère pointillé marque la coupe.
+
+## 4. Notifications WhatsApp (API officielle WhatsApp Business Cloud)
+
+HitProSpot utilise uniquement l'API officielle de Meta (`POST https://graph.facebook.com/<version>/<Phone number ID>/messages`).
+Aucune passerelle non officielle, aucun message simulé : sans configuration, rien n'est envoyé et le
+journal indique « Non envoyé ».
+
+### Configuration (une seule fois)
+
+1. Dans [Meta for Developers](https://developers.facebook.com/), créez une application de type
+   *Business* et ajoutez le produit **WhatsApp**. Reliez un numéro (il ne doit pas être utilisé dans
+   l'application WhatsApp classique).
+2. Créez un **utilisateur système** dans le Business Manager et générez un **jeton permanent** avec
+   les autorisations `whatsapp_business_messaging` et `whatsapp_business_management`.
+3. Dans le **WhatsApp Manager → Modèles de messages**, créez un modèle de catégorie **Utilitaire**,
+   par exemple nommé `hitprospot_alerte`, langue Français, corps : `HitProSpot : {{1}}`. Attendez
+   son approbation.
+4. Dans HitProSpot, **Intégrations → WhatsApp Business** : *Phone number ID*, jeton, destinataires
+   (ex. `+50937000000, +50938000000`), mode `template`, nom du modèle, langue (`fr`). Cliquez sur
+   **Tester la connexion** : chaque destinataire reçoit un message de test.
+5. **Paramètres → Notifications WhatsApp** : activez et réglez les alertes.
+
+Le mode `text` (message libre) n'est accepté par Meta que si le destinataire a écrit au numéro de
+l'entreprise dans les dernières 24 h ; il convient pour des essais, pas pour des alertes.
+
+### Alertes
+
+| Alerte | Déclenchement |
+|---|---|
+| Routeur injoignable | Le routeur ne répond plus depuis N minutes (5 par défaut). Une seule alerte par coupure. |
+| Routeur rétabli | Au retour, avec la durée approximative de la coupure. |
+| Saturation | CPU du routeur ≥ seuil, ou clients connectés ≥ seuil, ou lien WAN saturé (module 5) ; répétée au plus toutes les 60 min. |
+| Rapport journalier | À l'heure choisie (heure d'Haïti) : ventes et recettes du jour, codes actifs, clients connectés, routeurs en ligne. Bouton *Envoyer le rapport maintenant*. |
+
+Les alertes sont calculées par le worker à chaque cycle de synchronisation. Tous les envois (réussis,
+refusés par Meta avec le message d'erreur, non envoyés) sont visibles dans le journal des
+notifications. Le jeton est chiffré en base et n'est jamais renvoyé par l'API.
+
+Coût : Meta facture les messages de modèle selon la catégorie et le pays du destinataire
+(voir la grille tarifaire WhatsApp Business).

@@ -60,6 +60,15 @@ SCHEMA: dict[str, dict[str, F]] = {
         "recipient_name": F("zelle_recipient_name"),
         "instructions": F("zelle_instructions"),
     },
+    "whatsapp": {
+        "phone_number_id": F("whatsapp_phone_number_id"),
+        "access_token": F("whatsapp_access_token", secret=True),
+        "recipients": F("whatsapp_recipients"),
+        "mode": F("whatsapp_mode", kind="choice", choices=("template", "text")),
+        "template": F("whatsapp_template"),
+        "template_lang": F("whatsapp_template_lang"),
+        "api_version": F("whatsapp_api_version"),
+    },
     "wireguard": {
         "endpoint": F("wg_endpoint"),
         "port": F("wg_port", kind="int"),
