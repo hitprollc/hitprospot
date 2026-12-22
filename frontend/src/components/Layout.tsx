@@ -15,6 +15,7 @@ const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/plans', key: 'plans', icon: 'plan', roles: ['admin', 'operator'] },
   { to: '/routers', key: 'routers', icon: 'router', roles: ['admin', 'operator'] },
   { to: '/wan', key: 'wan', icon: 'satellite', roles: ['admin', 'operator'] },
+  { to: '/bandwidth', key: 'bandwidth', icon: 'gauge', roles: ['admin', 'operator'] },
   { to: '/sites', key: 'sites', icon: 'site', roles: ['admin', 'operator'] },
   { to: '/sales', key: 'sales', icon: 'sales' },
   { to: '/resellers', key: 'resellers', icon: 'reseller', roles: ['admin', 'operator'] },

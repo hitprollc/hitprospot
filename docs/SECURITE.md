@@ -64,6 +64,7 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 | NatCash | Documentation marchande officielle Natcom requise |
 | WhatsApp Business Cloud API | Compte Meta Business, numéro, jeton et modèle approuvé requis ; requêtes vérifiées par tests sans envoi réel |
 | Ping par lien (`/rest/ping` avec `routing-table`), test de débit (`/tool/fetch`) | Format des réponses REST RouterOS vérifié par tests unitaires, pas sur routeur |
+| File parente `hps-total`, `parent-queue` des profils, `rate-limit` complet (rafale, priorité, garanti), bascule FUP | Format RouterOS documenté, vérifié par tests sans routeur |
 | Script multi-WAN (failover récursif, PCC) | Généré, jamais appliqué automatiquement ; à coller en Safe Mode et tester en débranchant un Starlink |
 
 ## 5. Protocole de validation sur MikroTik physique
@@ -135,6 +136,15 @@ Notez pour chaque étape : OK / KO + capture.
     lien est déjà chargé à plus de 50 %.
 29. Script **Multi-WAN** en Safe Mode, débrancher le Starlink principal : les clients basculent
     en moins de 30 s, une coupure apparaît dans *Interruptions* ; rebrancher : retour au principal.
+
+**Bande passante (module 7)**
+30. *Bande passante* > **Activer** : `/queue simple print` montre `hps-total` (max-limit = capacité
+    × 90 %) et les files `<hotspot-CODE>` avec `parent=hps-total`.
+31. Forfait avec rafale 8M : `/tool bandwidth-test` ou un téléchargement montre ~8 Mb/s quelques
+    secondes puis le débit du forfait.
+32. Forfait FUP 0,1 Go : après 100 Mo, le code passe sur `hps-<forfait>-fup` et le débit baisse ;
+    vérifier aussi que `bytes-in/out` de `/ip hotspot user` progressent pendant la session (sinon
+    le seuil n'est vu qu'à la déconnexion).
 
 ## 6. Risques restants
 

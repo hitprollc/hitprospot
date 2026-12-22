@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 
 from .base import (
+    split_rate,
     ActiveSession,
     HotspotUser,
     HotspotUserSpec,
@@ -139,6 +140,8 @@ class RouterOSDriver(RouterDriverBase):
             "keepalive-timeout": "2m",
             "status-autorefresh": "1m",
         }
+        if spec.parent_queue:
+            body["parent-queue"] = spec.parent_queue
         existing = self._find("/ip/hotspot/user/profile", name=spec.name)
         if existing:
             self._req("PATCH", f"/ip/hotspot/user/profile/{existing[0]['.id']}", json=body)
@@ -317,6 +320,37 @@ class RouterOSDriver(RouterDriverBase):
         if last.get("status") not in ("finished", None):
             raise RouterError(f"test de débit : {last.get('status')}")
         return {"bytes": _int(last.get("downloaded")) * 1024, "seconds": max(elapsed, 0.1)}
+
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        for u in self._find("/ip/hotspot/user", name=name):
+            self._req("PATCH", f"/ip/hotspot/user/{u['.id']}", json={"profile": profile})
+
+    def queues(self) -> list[dict]:
+        out = []
+        for q in self._req("GET", "/queue/simple") or []:
+            up, down = split_rate(q.get("rate"))
+            out.append({"name": q.get("name", ""), "target": q.get("target", ""), "parent": q.get("parent", "none"),
+                        "max_limit": q.get("max-limit", ""), "rate_up": up, "rate_down": down,
+                        "dynamic": q.get("dynamic") == "true", "disabled": q.get("disabled") == "true"})
+        return out
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        body = {"name": name, "target": target, "max-limit": max_limit, "comment": comment}
+        existing = self._find("/queue/simple", name=name)
+        if existing:
+            self._req("PATCH", f"/queue/simple/{existing[0]['.id']}", json=body)
+        else:
+            self._req("PUT", "/queue/simple", json=body)
+
+    def remove_queue(self, name: str) -> None:
+        for q in self._find("/queue/simple", name=name):
+            self._req("DELETE", f"/queue/simple/{q['.id']}")
+
+    def hotspot_interface(self, server: str) -> str:
+        for h in self._find("/ip/hotspot", name=server):
+            return h.get("interface", "")
+        return ""
 
     def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
                          comment: str = "") -> bool:

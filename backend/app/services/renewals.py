@@ -28,7 +28,7 @@ from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
 from ..models import Payment, Plan, Renewal, Reseller, Router, Sale, User, Voucher, VoucherStatus, utcnow
 from .locks import router_lock
-from .vouchers import ensure_router_scripts, profile_spec, user_spec
+from .vouchers import ensure_profiles, ensure_router_scripts, user_spec
 
 log = logging.getLogger("hitprospot.renewals")
 RENEWABLE = (VoucherStatus.new, VoucherStatus.active, VoucherStatus.expired)
@@ -81,12 +81,13 @@ def _apply(db: Session, ren: Renewal, drv, router: Router) -> None:
     """Applique un renouvellement (verrou du routeur déjà posé, sans commit)."""
     v, plan = db.get(Voucher, ren.voucher_id), db.get(Plan, ren.plan_id)
     old = db.get(Plan, ren.previous_plan_id) if ren.previous_plan_id else None
-    drv.ensure_profile(profile_spec(plan))
+    ensure_profiles(db, drv, router, plan)
     res = drv.renew_user(v.code, plan.validity_seconds, plan.profile_name, plan.uptime_limit_seconds,
                          plan.data_limit_bytes, old.validity_seconds if old else 0)
     if res == "unsynced":
         raise RouterError("horloge du routeur non synchronisée (NTP) : nouvel essai automatique")
     v.plan_id = plan.id
+    v.fup_applied = False  # hps-renew remet le profil du forfait (débit normal)
     if res in ("absent", "reset"):
         if res == "absent":
             drv.add_user(user_spec(v, plan, router))

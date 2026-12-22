@@ -202,3 +202,39 @@ au routeur. Relisez-le, ouvrez Winbox > New Terminal, activez **Safe Mode** (Ctr
 testez (débranchez un Starlink), puis quittez Safe Mode pour valider. Relancer le script remplace
 la configuration `hps-wan` précédente. Les Starlink doivent avoir une passerelle stable (mode
 *bypass* : `100.64.0.1`).
+
+## 7. Bande passante avancée
+
+### Réglages par forfait (*Forfaits* > *Bande passante avancée*)
+
+Ces réglages sont traduits dans le `rate-limit` du profil hotspot MikroTik du forfait
+(`/ip hotspot user profile`) : c'est le routeur qui les applique, même sans HitProSpot.
+
+| Réglage | Effet |
+|---|---|
+| Priorité 1 à 8 | Quand le lien est saturé, les forfaits de priorité 1 sont servis d'abord (8 = normal) |
+| Rafale ↓ / ↑ et durée | Débit supérieur accordé quelques secondes après une période calme (pages web rapides). Seuil automatique : 3/4 du débit du forfait |
+| Débit garanti ↓ / ↑ | Minimum assuré à chaque client même lien saturé (nécessite la répartition équitable) |
+| Usage raisonnable (FUP) | Au-delà de N Go consommés, le code passe au débit réduit jusqu'à son renouvellement |
+
+Usage raisonnable : HitProSpot crée un second profil `hps-<forfait>-fup`. À la synchronisation
+suivant le dépassement, le code y est basculé et la session est relancée (le client se reconnecte
+automatiquement grâce au cookie MAC). Un renouvellement remet le débit normal.
+
+### Répartition équitable (menu *Bande passante*)
+
+**Activer sur le routeur** crée la file simple `hps-total` sur l'interface du hotspot, limitée à
+la capacité du Starlink (proposée depuis *Internet / Starlink*) × la marge (90 % conseillé), et y
+rattache les profils de tous les forfaits (`parent-queue`). Les files dynamiques des clients
+partagent alors cette capacité : personne ne dépasse son forfait, chacun garde son débit garanti
+et la priorité départage le reste. Limiter à 90 % fait se former la file sur le MikroTik plutôt
+que dans l'antenne, ce qui garde la latence basse pour tous. **Désactiver** détache les profils et
+supprime la file.
+
+### Consommation en temps réel
+
+La page lit toutes les 5 s les files dynamiques du hotspot (`/queue simple`, champ `rate`) :
+débit ↓/↑ de chaque client, part du total, charge du lien. Un client est signalé *gros
+consommateur* s'il utilise plus du double de sa part équitable alors que le lien est chargé à
+70 % ou plus. Les mesures anti-abus de niveau routeur (limite de connexions par client, détection
+du partage par TTL) sont dans le script de protection (*Routeurs* > *Sécurité*).

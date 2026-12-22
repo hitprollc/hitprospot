@@ -61,6 +61,9 @@ DEFAULTS: dict[str, Any] = {
         "daily_report": True,
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
     },
+    "bandwidth": {
+        "routers": {},  # {router_id: {down_mbps, up_mbps, headroom_pct, target, max_limit, applied_at}}
+    },
     "wan": {
         "retention_days": 30,  # historique des mesures WAN
         "ping_count": 3,

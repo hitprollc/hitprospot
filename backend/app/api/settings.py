@@ -33,6 +33,8 @@ def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
 
 @router.put("/{key}")
 def write_setting(key: str, value: dict = Body(...), db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    if key == "bandwidth":  # reflète l'état réel du routeur : modifié uniquement par /api/bandwidth
+        raise HTTPException(400, "Réglage géré depuis la page Bande passante")
     if key not in DEFAULTS:
         raise HTTPException(404, "Paramètre inconnu")
     audit(db, me, "settings", "setting", key)

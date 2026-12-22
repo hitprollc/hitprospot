@@ -153,6 +153,17 @@ class Plan(TimestampMixin, Base):
     shared_users: Mapped[int] = mapped_column(Integer, default=1)  # appareils simultanés par code
     # Anti-partage : le code est lié à l'adresse MAC du 1er appareil (appliqué par le MikroTik)
     lock_mac: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Bande passante avancée (module 7), traduite dans le rate-limit du profil MikroTik
+    priority: Mapped[int] = mapped_column(Integer, default=8, server_default="8")  # 1 = la plus haute
+    burst_down: Mapped[str] = mapped_column(String(16), default="", server_default="")  # "" = pas de rafale
+    burst_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    burst_time: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # secondes
+    min_down: Mapped[str] = mapped_column(String(16), default="", server_default="")  # débit garanti (limit-at)
+    min_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Usage raisonnable : au-delà de fup_bytes consommés, le code passe au débit réduit
+    fup_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    fup_rate_down: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    fup_rate_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
     price_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     price_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -163,6 +174,10 @@ class Plan(TimestampMixin, Base):
     @property
     def profile_name(self) -> str:
         return f"hps-{self.code}"
+
+    @property
+    def fup_profile_name(self) -> str:
+        return f"hps-{self.code}-fup"
 
 
 class Reseller(TimestampMixin, Base):
@@ -248,6 +263,7 @@ class Voucher(Base):
     bound_mac: Mapped[str] = mapped_column(String(32), default="", server_default="")  # MAC verrouillée
     # revendeur prépayé : déjà débité à la création (la vente n'augmente pas son solde dû)
     reseller_paid: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    fup_applied: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # débit réduit (FUP)
     bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
     bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)

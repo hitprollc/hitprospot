@@ -23,6 +23,7 @@ from .base import (
     ProfileSpec,
     RouterDriverBase,
     RouterError,
+    parse_rate,
 )
 
 LOGIN_PROBABILITY_PER_MIN = 0.06  # chance qu'un code neuf soit utilisé chaque minute
@@ -88,6 +89,8 @@ class DemoDriver(RouterDriverBase):
             a["bytes_out"] += down
             a["bytes_in"] += up
             a["uptime"] += elapsed
+            if elapsed >= 1:
+                a["rate_down"], a["rate_up"] = int(down * 8 / elapsed), int(up * 8 / elapsed)
             u["bytes_out"] += down
             u["bytes_in"] += up
             u["uptime"] += elapsed
@@ -194,14 +197,11 @@ class DemoDriver(RouterDriverBase):
         return {"date": now.strftime("%Y-%m-%d"), "time": now.strftime("%H:%M:%S"), "timezone": "UTC"}
 
     def ensure_profile(self, spec: ProfileSpec) -> None:
-        down = spec.rate_limit.split("/")[-1]
-        mult = {"k": 1_000, "M": 1_000_000, "G": 1_000_000_000}
-        try:
-            bps = int(float(down[:-1]) * mult[down[-1]]) if down[-1] in mult else int(down)
-        except (ValueError, IndexError):
-            bps = 2_000_000
+        base = spec.rate_limit.split(" ")[0]  # "up/down [rafale] [seuil] [durée] [priorité] [garanti]"
+        bps = parse_rate(base.partition("/")[2]) or 2_000_000
         self.st["profiles"][spec.name] = {
             "rate_limit": spec.rate_limit,
+            "parent_queue": spec.parent_queue or self.st["profiles"].get(spec.name, {}).get("parent_queue", ""),
             "shared_users": spec.shared_users,
             "validity": spec.validity_seconds,
             "lock_mac": spec.lock_mac,
@@ -404,6 +404,44 @@ class DemoDriver(RouterDriverBase):
             u["comment"] = re.sub(r"\|mac=[^|]*", "", u["comment"])
             self._drop_sessions(name)
         self._save()
+
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        if name in self.st["users"]:
+            self.st["users"][name]["profile"] = profile
+            self._save()
+
+    def queues(self) -> list[dict]:
+        self.tick()
+        self._save()
+        out = [dict(q) for q in self.st.setdefault("queues", {}).values()]
+        total_up = total_down = 0
+        for a in self.st["active"].values():
+            prof = self.st["profiles"].get(self.st["users"].get(a["user"], {}).get("profile", ""), {})
+            down, up = a.get("rate_down", 0), a.get("rate_up", 0)
+            total_down, total_up = total_down + down, total_up + up
+            out.append({"name": f"<hotspot-{a['user']}>", "target": f"{a['address']}/32", "parent": prof.get("parent_queue") or "none",
+                        "max_limit": prof.get("rate_limit", "").split(" ")[0], "rate_up": up, "rate_down": down,
+                        "dynamic": True, "disabled": False})
+        for q in out:
+            if not q["dynamic"]:
+                q["rate_up"], q["rate_down"] = total_up, total_down
+        return out
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        self.st.setdefault("queues", {})[name] = {"name": name, "target": target, "parent": "none", "max_limit": max_limit,
+                                                   "rate_up": 0, "rate_down": 0, "dynamic": False, "disabled": False}
+        self._save()
+
+    def remove_queue(self, name: str) -> None:
+        self.st.setdefault("queues", {}).pop(name, None)
+        for p in self.st["profiles"].values():
+            if p.get("parent_queue") == name:
+                p["parent_queue"] = ""
+        self._save()
+
+    def hotspot_interface(self, server: str) -> str:
+        return "bridge-hotspot"
 
     def hotspot_log(self) -> list[dict]:
         return list(self.st["log"][-200:])

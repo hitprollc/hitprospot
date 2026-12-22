@@ -19,6 +19,7 @@ class ProfileSpec:
     on_login: str
     mac_cookie_timeout: str = "1d"
     lock_mac: bool = False
+    parent_queue: str = ""  # file parente (répartition équitable) ; "" = ne pas modifier
 
 
 @dataclass
@@ -163,8 +164,51 @@ class RouterDriverBase(ABC):
         """Télécharge url sans l'enregistrer : {bytes, seconds}."""
         raise RouterError("test de débit non disponible")
 
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        raise RouterError("changement de profil non disponible")
+
+    def queues(self) -> list[dict]:
+        """Files simples : [{name, target, parent, max_limit, rate_up, rate_down, dynamic}] (débits en bit/s)."""
+        return []
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        raise RouterError("files de débit non disponibles")
+
+    def remove_queue(self, name: str) -> None:
+        raise RouterError("files de débit non disponibles")
+
+    def hotspot_interface(self, server: str) -> str:
+        return ""
+
     def close(self) -> None:  # pragma: no cover
         pass
+
+
+def split_rate(value: str | None) -> tuple[int, int]:
+    """"upload/download" RouterOS ("1200/34000", "1M/2M") -> (bit/s, bit/s)."""
+    up, _, down = (value or "0/0").partition("/")
+    return parse_rate(up), parse_rate(down or "0")
+
+
+def parse_rate(v: str | None) -> int:
+    v = (v or "").strip()
+    if not v:
+        return 0
+    mult = {"k": 1_000, "M": 1_000_000, "G": 1_000_000_000}
+    try:
+        return int(float(v[:-1]) * mult[v[-1]]) if v[-1] in mult else int(float(v))
+    except (ValueError, KeyError):
+        return 0
+
+
+def format_rate(bps: int) -> str:
+    """bit/s -> format RouterOS compact ("1500k", "2M")."""
+    if bps >= 1_000_000 and bps % 1_000_000 == 0:
+        return f"{bps // 1_000_000}M"
+    if bps >= 1_000:
+        return f"{bps // 1_000}k"
+    return str(max(0, bps))
 
 
 _DUR_RE = re.compile(r"(\d+)([wdhms])")

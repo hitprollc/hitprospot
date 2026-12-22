@@ -129,6 +129,15 @@ class PlanIn(BaseModel):
     rate_up: str = "1M"
     shared_users: int = Field(ge=1, le=50, default=1)
     lock_mac: bool = False  # code lié à l'appareil de la 1re connexion
+    priority: int = Field(ge=1, le=8, default=8)
+    burst_down: str = ""
+    burst_up: str = ""
+    burst_time: int = Field(ge=0, le=600, default=0)
+    min_down: str = ""
+    min_up: str = ""
+    fup_bytes: int = Field(ge=0, default=0)
+    fup_rate_down: str = ""
+    fup_rate_up: str = ""
     price_htg: Decimal = Field(ge=0, default=Decimal("0"))
     price_usd: Decimal = Field(ge=0, default=Decimal("0"))
     is_active: bool = True
@@ -143,10 +152,21 @@ class PlanIn(BaseModel):
             raise ValueError("format MikroTik attendu : 512k, 2M, 10M")
         return v
 
+    @field_validator("burst_down", "burst_up", "min_down", "min_up", "fup_rate_down", "fup_rate_up")
+    @classmethod
+    def _opt_rate(cls, v: str) -> str:
+        v = v.strip()
+        if v and not RATE_RE.match(v):
+            raise ValueError("format MikroTik attendu : 512k, 2M, 10M")
+        return v
+
     @model_validator(mode="after")
     def _lock(self):
         if self.lock_mac and self.shared_users != 1:
             raise ValueError("le verrouillage sur un appareil exige 1 appareil simultané par code")
+        from .services.bandwidth import check_plan
+
+        check_plan(self.model_dump())
         return self
 
 

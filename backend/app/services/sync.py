@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
 from ..models import Plan, Router, Sale, Voucher, VoucherStatus, utcnow
-from .vouchers import ensure_router_scripts, profile_spec, push_vouchers
+from .vouchers import ensure_profiles, ensure_router_scripts, push_vouchers
 
 log = logging.getLogger("hitprospot.sync")
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -91,7 +91,7 @@ def _maintain_router(db: Session, router: Router, drv, now: datetime) -> None:
     try:
         ensure_router_scripts(drv)
         for plan in db.execute(select(Plan).where(Plan.is_active.is_(True))).scalars():
-            drv.ensure_profile(profile_spec(plan))
+            ensure_profiles(db, drv, router, plan)
         router.stats = {**(router.stats or {}), "scripts_checked_at": now.isoformat()}
     except RouterError as e:
         log.warning("%s : maintenance des scripts impossible : %s", router.name, e)
@@ -190,7 +190,7 @@ def sync_router(db: Session, router: Router) -> dict:
 
 
 def _sync_router(db: Session, router: Router) -> dict:
-    report = {"router": router.name, "online": False, "activated": 0, "expired": 0, "removed": 0, "pushed": 0, "error": ""}
+    report = {"router": router.name, "online": False, "activated": 0, "expired": 0, "removed": 0, "pushed": 0, "fup": 0, "error": ""}
     try:
         drv = get_driver(db, router)
     except RouterError as e:
@@ -247,6 +247,7 @@ def _sync_router(db: Session, router: Router) -> dict:
 
     to_remove: list[Voucher] = []
     to_push: list[Voucher] = []
+    to_fup: list[tuple[Voucher, Plan]] = []
     for v in vouchers:
         u = users.get(v.code)
         plan = plans.get(v.plan_id)
@@ -305,6 +306,11 @@ def _sync_router(db: Session, router: Router) -> dict:
             exhausted = True
         if exhausted and v.status in (VoucherStatus.active, VoucherStatus.new) and v.first_login_at:
             to_remove.append(v)
+        elif plan and plan.fup_bytes:
+            # usage raisonnable : le profil réduit est appliqué par le routeur (hps-renew remet le normal)
+            v.fup_applied = u.profile == plan.fup_profile_name
+            if not v.fup_applied and u.profile == plan.profile_name and (u.bytes_in + u.bytes_out) >= plan.fup_bytes:
+                to_fup.append((v, plan))
 
     db.commit()  # l'activation / la vente est enregistrée AVANT tout nettoyage du routeur
     for v in to_remove:
@@ -315,6 +321,18 @@ def _sync_router(db: Session, router: Router) -> dict:
             report["removed"] += 1
         except RouterError as e:
             log.warning("suppression %s impossible: %s", v.code, e)
+    ensured: set[int] = set()
+    for v, plan in to_fup:
+        try:
+            if plan.id not in ensured:
+                ensure_profiles(db, drv, router, plan)
+                ensured.add(plan.id)
+            drv.set_user_profile(v.code, plan.fup_profile_name)
+            drv.kick_user(v.code)  # reconnexion automatique (cookie MAC) avec le débit réduit
+            v.fup_applied = True
+            report["fup"] += 1
+        except RouterError as e:
+            log.warning("usage raisonnable %s impossible: %s", v.code, e)
     db.commit()
     drv.close()
 
