@@ -70,7 +70,7 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 
 | Table | Contenu |
 |---|---|
-| `users` | Comptes (admin, opérateur, revendeur), langue, lien revendeur |
+| `users` | Comptes (admin, opérateur, revendeur), langue, lien revendeur, double authentification (secret TOTP chiffré, codes de secours hachés, dernier pas accepté) |
 | `sites` | Points de distribution |
 | `routers` | Connexion API (mot de passe chiffré), accès `wireguard` ou `lan` (mode local), WireGuard (IP, clés), hotspot, état synchronisé (`stats` JSON), surcharge du portail |
 | `plans` | Validité, temps cumulé, quota, vitesses, appareils, prix HTG / USD, visibilité |
@@ -80,8 +80,10 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `renewals` | Renouvellements (forfait, ancien état, nouvelle échéance, canal, paiement, revendeur, état d'application sur le routeur) |
 | `resellers` | Commission % (par défaut et par forfait), mode prépayé / postpayé, portefeuille, crédit autorisé, solde dû, permissions |
 | `reseller_transactions` | Historique de chaque mouvement revendeur (recharge, achat de codes, vente, règlement, ajustement, remboursement) avec solde après opération |
-| `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |
-| `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
+| `payments` | Commandes en ligne (tous fournisseurs), statut, référence fournisseur, code promo et rabais |
+| `promo_codes` | Codes promo : % ou montant HTG/USD, forfaits, dates, utilisations max., compteur, renouvellements |
+| `expenses` | Dépenses d'exploitation (date d'Haïti, catégorie, montant HTG/USD, routeur) pour le bénéfice |
+| `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements, `worker_heartbeat`) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
 | `notifications` | Journal des notifications WhatsApp (type, routeur, destinataire masqué, statut, erreur Meta) |
 | `wan_links`, `wan_samples`, `wan_outages`, `speed_tests` | Liens Internet (Starlink) par routeur, relevés débit/latence/perte, coupures, tests de débit |
 | `backup_runs` | Historique des sauvegardes chiffrées : statut, taille, SHA-256, fichier local, clé S3, erreurs |

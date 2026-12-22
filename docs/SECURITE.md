@@ -169,5 +169,9 @@ Notez pour chaque étape : OK / KO + capture.
   WireGuard (authentifié par clés) ; vérifiez l'empreinte affichée.
 * Les clés privées WireGuard des routeurs et les mots de passe API sont chiffrés avec une clé
   dérivée de `HPS_SECRET_KEY` : protégez `.env` (chmod 600) et ses sauvegardes.
+* Double authentification : facultative par compte (à activer sur tous les administrateurs). Les
+  codes de secours sont le seul recours sans téléphone en dehors de `app.cli reset-2fa` sur le serveur.
+* Le service worker (PWA) ne met en cache que l'interface ; `/api`, `/portal` et `/buy` ne passent
+  jamais par le cache.
 * Installation sans domaine : administration en HTTP (`HPS_ALLOW_INSECURE_HTTP=true`), à éviter.
 * NatCash indisponible tant que Natcom n'a pas fourni sa documentation.
