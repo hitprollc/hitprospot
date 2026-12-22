@@ -161,6 +161,20 @@ notifications. Le jeton est chiffré en base et n'est jamais renvoyé par l'API.
 Coût : Meta facture les messages de modèle selon la catégorie et le pays du destinataire
 (voir la grille tarifaire WhatsApp Business).
 
+### Envoi du code au client
+
+- **Après un paiement en ligne** : activez *Envoyer le code au client après paiement en ligne*
+  (Paramètres → Notifications). Le numéro saisi par le client sur la page d'achat reçoit son code
+  (ou la confirmation du renouvellement). 8 chiffres = numéro haïtien (+509 ajouté) ; une adresse
+  e-mail est ignorée. Un échec d'envoi ne bloque jamais la remise du code : il reste affiché sur la
+  page de résultat. Une confirmation reçue deux fois n'envoie qu'un seul message.
+- **Par le vendeur** : bouton *WhatsApp* dans la liste des codes, et champ WhatsApp dans la fenêtre
+  *Code vendu* de l'espace revendeur (vente à distance). Le revendeur ne peut envoyer que ses codes.
+- Le journal des notifications masque le code (••••••••).
+- Mode *modèle* : le client n'a pas écrit au numéro de l'entreprise dans les 24 h, Meta exige un
+  modèle approuvé avec une variable `{{1}}` (catégorie *Utility*). Mode *texte* : uniquement dans la
+  fenêtre de 24 h ouverte par le client. **Non testé avec un vrai compte Meta.**
+
 ## 5. Supervision Starlink (menu *Internet / Starlink*)
 
 Pour chaque connexion Internet (lien WAN) du routeur, HitProSpot mesure à chaque synchronisation

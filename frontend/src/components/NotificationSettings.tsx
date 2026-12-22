@@ -36,6 +36,8 @@ export default function NotificationSettings({ value, onChange }: { value: any; 
         <Field label={t('notif_saturation_clients')}>{num('saturation_clients')}</Field>
         <Toggle checked={value.daily_report} onChange={(v) => up('daily_report', v)} label={t('notif_daily_report')} />
         <Field label={t('notif_daily_hour')}><Input type="number" min={0} max={23} value={value.daily_report_hour} onChange={(e) => up('daily_report_hour', Number(e.target.value))} /></Field>
+        <div className="sm:col-span-2"><Toggle checked={!!value.customer_codes} onChange={(v) => up('customer_codes', v)} label={t('notif_customer_codes')} />
+          <p className="mt-1 text-xs text-slate-500">{t('notif_customer_codes_help')}</p></div>
       </div>
       {log && log.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div className="mb-2 text-sm font-semibold">{t('notif_log')}</div>

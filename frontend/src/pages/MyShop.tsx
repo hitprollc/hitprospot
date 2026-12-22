@@ -8,6 +8,7 @@ import { useToast } from '../lib/toast'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Stat } from '../components/ui'
 import { Icon } from '../components/icons'
 import { TxTable } from '../components/ResellerTx'
+import SendWhatsApp from '../components/SendWhatsApp'
 
 type Me = {
   reseller: any
@@ -117,6 +118,7 @@ export default function MyShop() {
           <div className="font-mono text-4xl font-bold tracking-widest">{sold.code}</div>
           {sold.password && sold.password !== sold.code && <div className="font-mono text-lg">{t('password')} : {sold.password}</div>}
           <p className="text-sm text-slate-500">{t('give_code')}</p>
+          <SendWhatsApp voucherId={sold.id} />
           <Button onClick={() => setSold(null)}>OK</Button>
         </div>}
       </Modal>

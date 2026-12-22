@@ -3,6 +3,7 @@ import io
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -108,6 +109,29 @@ def push_one(voucher_id: int, db: Session = Depends(get_db), me: User = Depends(
     v = _voucher(db, voucher_id, me)
     ok, errors = push_vouchers(db, v.router, [v])
     return {"ok": bool(ok), "errors": errors}
+
+
+class SendCodeIn(BaseModel):
+    phone: str = Field(min_length=8, max_length=40)
+
+
+@router.post("/{voucher_id}/send-whatsapp")
+def send_whatsapp_code(voucher_id: int, data: SendCodeIn, db: Session = Depends(get_db), me: User = Depends(any_user)):
+    """Le vendeur envoie le code au client par WhatsApp (vente à distance)."""
+    from ..services.notify import customer_phone, send_customer_code
+
+    v = _voucher(db, voucher_id, me)
+    if v.status not in (VoucherStatus.new, VoucherStatus.active):
+        raise HTTPException(400, "Code expiré ou supprimé")
+    if not customer_phone(data.phone):
+        raise HTTPException(422, "Numéro invalide : 8 chiffres (Haïti) ou format international")
+    plan = db.get(Plan, v.plan_id)
+    n = send_customer_code(db, data.phone, v, plan.name if plan else "", force=True)
+    audit(db, me, "voucher_whatsapp", "voucher", v.id)
+    db.commit()
+    if n.status != "sent":
+        raise HTTPException(502, n.error or "Envoi impossible")
+    return {"ok": True}
 
 
 @router.post("/{voucher_id}/disable")

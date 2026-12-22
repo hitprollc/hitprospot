@@ -115,7 +115,27 @@ def _deliver(db: Session, p: Payment) -> None:
         _issue_voucher(db, p)
 
 
+def _send_code(db: Session, p: Payment) -> None:
+    """WhatsApp au client (si activé) ; jamais bloquant pour la remise du code."""
+    from .notify import send_customer_code
+
+    try:
+        vid = p.renew_voucher_id or p.voucher_id
+        v, plan = db.get(Voucher, vid) if vid else None, db.get(Plan, p.plan_id)
+        if v and plan and p.payer_phone:
+            send_customer_code(db, p.payer_phone, v, plan.name, renewed=bool(p.renew_voucher_id),
+                               dedup_key=f"code:{p.order_id}")
+    except Exception as e:  # réseau Meta, configuration : le code reste affiché sur la page de résultat
+        db.rollback()
+        log.warning("envoi WhatsApp du paiement %s : %s", p.order_id, e)
+
+
 def _after_commit(db: Session, p: Payment) -> None:
+    _after_commit_deliver(db, p)
+    _send_code(db, p)
+
+
+def _after_commit_deliver(db: Session, p: Payment) -> None:
     if p.renew_voucher_id:
         from .renewals import apply_now
 

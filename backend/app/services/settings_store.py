@@ -60,6 +60,7 @@ DEFAULTS: dict[str, Any] = {
         "saturation_cooldown_minutes": 60,
         "daily_report": True,
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
+        "customer_codes": False,  # envoyer le code (ou le renouvellement) au client après paiement en ligne
     },
     "backups": {
         "enabled": True,
