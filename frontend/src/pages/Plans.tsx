@@ -22,7 +22,7 @@ function DurationInput({ value, onChange, allowZero }: { value: number; onChange
   )
 }
 
-const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, lock_mac: false, priority: 8, burst_down: '', burst_up: '', burst_time: 0, min_down: '', min_up: '', fup_bytes: 0, fup_rate_down: '', fup_rate_up: '', price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#6366f1', sort_order: 0 }
+const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, lock_mac: false, priority: 8, burst_down: '', burst_up: '', burst_time: 0, min_down: '', min_up: '', fup_bytes: 0, fup_rate_down: '', fup_rate_up: '', price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#7459f5', sort_order: 0 }
 
 export default function Plans() {
   const { t, lang, currency } = useI18n()

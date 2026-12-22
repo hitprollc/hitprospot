@@ -61,7 +61,7 @@ export default function PrintBatch() {
         {items.map((v: any) => {
           const p = plans?.find((x) => x.id === v.plan_id)
           return (
-            <div key={v.id} className="break-inside-avoid rounded-xl border border-dashed border-slate-300 bg-white p-2.5 text-slate-900" style={{ pageBreakInside: 'avoid', borderTop: `4px solid ${p?.color || '#4f46e5'}` }}>
+            <div key={v.id} className="break-inside-avoid rounded-xl border border-dashed border-slate-300 bg-white p-2.5 text-slate-900" style={{ pageBreakInside: 'avoid', borderTop: `4px solid ${p?.color || '#6141e8'}` }}>
               <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <span className="truncate">{portal?.title || company?.name}</span><span>{p?.name}</span>
               </div>
