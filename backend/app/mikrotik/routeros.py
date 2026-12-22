@@ -10,6 +10,7 @@ import hashlib
 import re
 import socket
 import ssl
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -80,9 +81,10 @@ class RouterOSDriver(RouterDriverBase):
         self.client = httpx.Client(auth=(username, password), verify=verify, timeout=timeout, trust_env=False)
 
     # -- bas niveau -------------------------------------------------------
-    def _req(self, method: str, path: str, json=None, params=None):
+    def _req(self, method: str, path: str, json=None, params=None, timeout: float | None = None):
         try:
-            r = self.client.request(method, f"{self.base}{path}", json=json, params=params)
+            kw = {"timeout": timeout} if timeout else {}
+            r = self.client.request(method, f"{self.base}{path}", json=json, params=params, **kw)
         except httpx.ConnectError as e:
             if "CERTIFICATE_VERIFY_FAILED" in str(e) or "certificate verify failed" in str(e):
                 raise RouterError("certificat TLS du routeur différent du certificat épinglé : possible interception, "
@@ -277,6 +279,45 @@ class RouterOSDriver(RouterDriverBase):
             return f"extended={m.group(1)}"
         return "added" if "|add=" in c else "reset"
 
+    # -- WAN / supervision ------------------------------------------------
+    def interface_stats(self) -> dict[str, dict]:
+        out = {}
+        for i in self._req("GET", "/interface") or []:
+            out[i.get("name", "")] = {"rx_bytes": _int(i.get("rx-byte")), "tx_bytes": _int(i.get("tx-byte")),
+                                      "running": i.get("running") == "true", "disabled": i.get("disabled") == "true",
+                                      "type": i.get("type", "")}
+        return out
+
+    def ping(self, address: str, count: int = 3, routing_table: str = "") -> dict:
+        body = {"address": address, "count": str(count), "interval": "200ms"}
+        if routing_table:
+            body["routing-table"] = routing_table
+        res = self._req("POST", "/ping", json=body, timeout=15 + count) or []
+        return parse_ping(res, count)
+
+    def routing_tables(self) -> list[str]:
+        return [t.get("name", "") for t in self._req("GET", "/routing/table") or []]
+
+    def default_routes(self) -> list[dict]:
+        return [{"gateway": r.get("gateway", ""), "interface": r.get("immediate-gw", "").split("%")[-1],
+                 "distance": _int(r.get("distance")), "active": r.get("active") == "true",
+                 "routing_table": r.get("routing-table", "main"), "comment": r.get("comment", "")}
+                for r in self._find("/ip/route", **{"dst-address": "0.0.0.0/0"})]
+
+    def dhcp_clients(self) -> list[dict]:
+        return [{"interface": d.get("interface", ""), "gateway": d.get("gateway", ""), "address": d.get("address", ""),
+                 "status": d.get("status", "")} for d in self._req("GET", "/ip/dhcp-client") or []]
+
+    def download_test(self, url: str, timeout: float = 60) -> dict:
+        started = time.monotonic()
+        res = self._req("POST", "/tool/fetch", json={"url": url, "output": "none", "check-certificate": "no"},
+                        timeout=timeout) or []
+        elapsed = time.monotonic() - started  # la durée RouterOS est arrondie à la seconde
+        last = res[-1] if isinstance(res, list) and res else (res if isinstance(res, dict) else {})
+        if last.get("status") not in ("finished", None):
+            raise RouterError(f"test de débit : {last.get('status')}")
+        return {"bytes": _int(last.get("downloaded")) * 1024, "seconds": max(elapsed, 0.1)}
+
     def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
                          comment: str = "") -> bool:
         body = {"name": name, "interval": interval, "on-event": on_event, "policy": policy,
@@ -318,3 +359,26 @@ class RouterOSDriver(RouterDriverBase):
             "/tool/fetch",
             json={"url": url, "dst-path": dst_path, "mode": url.split(":", 1)[0], "check-certificate": "no"},
         )
+
+
+def _ms(v) -> float | None:
+    """« 12ms345us » / « 1s2ms » / « 12.3 » -> millisecondes."""
+    if v in (None, ""):
+        return None
+    v = str(v)
+    if re.fullmatch(r"[\d.]+", v):
+        return float(v)
+    total = 0.0
+    for num, unit in re.findall(r"([\d.]+)(ms|us|s)", v):
+        total += float(num) * {"s": 1000, "ms": 1, "us": 0.001}[unit]
+    return round(total, 2)
+
+
+def parse_ping(res, count: int) -> dict:
+    """Résumé d'un /ping REST : la dernière ligne porte sent / received / packet-loss / avg-rtt."""
+    rows = res if isinstance(res, list) else [res]
+    last = rows[-1] if rows else {}
+    sent = _int(last.get("sent")) or count
+    received = _int(last.get("received"))
+    loss = _int(last.get("packet-loss")) if last.get("packet-loss") not in (None, "") else round(100 * (1 - received / sent))
+    return {"sent": sent, "received": received, "loss_pct": loss, "avg_ms": _ms(last.get("avg-rtt")) if received else None}

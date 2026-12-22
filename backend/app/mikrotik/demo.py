@@ -54,6 +54,13 @@ class DemoDriver(RouterDriverBase):
         st.setdefault("scripts", {})
         st.setdefault("schedulers", {})
         st.setdefault("log", [])
+        st.setdefault("ifaces", {
+            "ether1": {"rx": 0, "tx": 0, "running": True, "type": "ether", "mbps": 220},  # Starlink 1
+            "ether2": {"rx": 0, "tx": 0, "running": True, "type": "ether", "mbps": 120},  # Starlink 2 (secours)
+            "bridge-hotspot": {"rx": 0, "tx": 0, "running": True, "type": "bridge", "mbps": 0},
+            "wg-hps": {"rx": 0, "tx": 0, "running": True, "type": "wg", "mbps": 0},
+        })
+        st.setdefault("ifaces_at", time.time())
         self.st = st
 
     def _save(self) -> None:
@@ -339,6 +346,54 @@ class DemoDriver(RouterDriverBase):
             u.update(uptime=0, bytes_in=0, bytes_out=0)
         self._save()
         return res
+
+    # --- supervision WAN simulée (mode démonstration uniquement) ---
+    def _advance_ifaces(self) -> None:
+        now = time.time()
+        dt = max(0.0, min(now - self.st.get("ifaces_at", now), 3600))
+        self.st["ifaces_at"] = now
+        clients = len(self.st["active"])
+        for name, i in self.st["ifaces"].items():
+            if not i.get("mbps"):
+                continue
+            share = 0.75 if name == "ether1" else 0.25
+            down = (2 + clients * random.uniform(0.4, 1.6)) * share * 1_000_000 / 8  # octets/s
+            down = min(down, i["mbps"] * 1_000_000 / 8 * 0.9)
+            i["rx"] += int(down * dt)
+            i["tx"] += int(down * dt * random.uniform(0.08, 0.15))
+
+    def interface_stats(self):
+        self._advance_ifaces()
+        self._save()
+        return {n: {"rx_bytes": i["rx"], "tx_bytes": i["tx"], "running": i["running"], "disabled": False, "type": i["type"]}
+                for n, i in self.st["ifaces"].items()}
+
+    def ping(self, address, count=3, routing_table=""):
+        if routing_table:
+            link = "ether2" if routing_table.endswith("2") else "ether1"
+        else:  # table principale : la route par défaut bascule sur le premier lien disponible
+            link = "ether1" if self.st["ifaces"]["ether1"]["running"] else "ether2"
+        if not self.st["ifaces"][link]["running"]:
+            return {"sent": count, "received": 0, "loss_pct": 100, "avg_ms": None}
+        lost = sum(random.random() < 0.02 for _ in range(count))
+        base = 32 if link == "ether1" else 41
+        return {"sent": count, "received": count - lost, "loss_pct": round(100 * lost / count),
+                "avg_ms": round(base + random.uniform(-8, 25), 1) if lost < count else None}
+
+    def routing_tables(self):
+        return ["main"] + (["hps-wan1", "hps-wan2"] if self.st.get("multiwan") else [])
+
+    def default_routes(self):
+        return [{"gateway": "100.64.0.1", "interface": "ether1", "distance": 1, "active": True, "routing_table": "main", "comment": ""},
+                {"gateway": "192.168.1.1", "interface": "ether2", "distance": 2, "active": False, "routing_table": "main", "comment": ""}]
+
+    def dhcp_clients(self):
+        return [{"interface": "ether1", "gateway": "100.64.0.1", "address": "100.79.12.34/10", "status": "bound"},
+                {"interface": "ether2", "gateway": "192.168.1.1", "address": "192.168.1.20/24", "status": "bound"}]
+
+    def download_test(self, url, timeout=60):
+        mbps = random.uniform(60, 180)
+        return {"bytes": 25_000_000, "seconds": round(200 / mbps, 2)}
 
     def unbind_mac(self, name: str) -> None:
         import re

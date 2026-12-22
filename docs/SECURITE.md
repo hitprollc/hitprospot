@@ -63,6 +63,8 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 | Stripe, PayPal, Cash App (Square) | Comptes de test requis |
 | NatCash | Documentation marchande officielle Natcom requise |
 | WhatsApp Business Cloud API | Compte Meta Business, numéro, jeton et modèle approuvé requis ; requêtes vérifiées par tests sans envoi réel |
+| Ping par lien (`/rest/ping` avec `routing-table`), test de débit (`/tool/fetch`) | Format des réponses REST RouterOS vérifié par tests unitaires, pas sur routeur |
+| Script multi-WAN (failover récursif, PCC) | Généré, jamais appliqué automatiquement ; à coller en Safe Mode et tester en débranchant un Starlink |
 
 ## 5. Protocole de validation sur MikroTik physique
 
@@ -124,6 +126,15 @@ Notez pour chaque étape : OK / KO + capture.
     + durée du nouveau forfait + durée de l'ancien.
 25. Débrancher le tunnel WireGuard, renouveler : le renouvellement reste « En attente » ;
     rebrancher : appliqué à la synchro suivante.
+
+**Starlink / multi-WAN (modules 5-6)**
+26. *Internet / Starlink* > **Détecter** : chaque Starlink apparaît (interface + passerelle).
+27. Après 2 cycles, débit ↓/↑ proche de *Interfaces* dans Winbox ; latence et perte cohérentes
+    avec `/ping 1.1.1.1 routing-table=hps-wan1`.
+28. **Test de débit** pendant une faible charge : résultat ≈ speedtest Starlink ; refusé si le
+    lien est déjà chargé à plus de 50 %.
+29. Script **Multi-WAN** en Safe Mode, débrancher le Starlink principal : les clients basculent
+    en moins de 30 s, une coupure apparaît dans *Interruptions* ; rebrancher : retour au principal.
 
 ## 6. Risques restants
 

@@ -83,6 +83,7 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |
 | `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
 | `notifications` | Journal des notifications WhatsApp (type, routeur, destinataire masqué, statut, erreur Meta) |
+| `wan_links`, `wan_samples`, `wan_outages`, `speed_tests` | Liens Internet (Starlink) par routeur, relevés débit/latence/perte, coupures, tests de débit |
 | `audit_logs` | Journal des actions sensibles |
 | `demo_state` | État du routeur simulé |
 

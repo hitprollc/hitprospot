@@ -230,6 +230,13 @@ def _sync_router(db: Session, router: Router) -> dict:
 
     _maintain_router(db, router, drv, now)
     collect_security_events(db, router, drv)
+    try:
+        from .wan import collect
+
+        collect(db, router, drv, now)
+    except RouterError as e:  # la supervision ne doit jamais bloquer la synchro des codes
+        db.rollback()
+        log.warning("supervision WAN %s : %s", router.name, e)
     plans = {p.id: p for p in db.execute(select(Plan)).scalars()}
     vouchers = db.execute(
         select(Voucher).where(

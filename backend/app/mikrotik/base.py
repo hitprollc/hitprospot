@@ -141,6 +141,28 @@ class RouterDriverBase(ABC):
         """Lecture brute de configuration (audit de sécurité)."""
         raise RouterError("lecture non disponible")
 
+    # --- supervision WAN (modules Starlink / multi-WAN) ---
+    def interface_stats(self) -> dict[str, dict]:
+        """{nom: {rx_bytes, tx_bytes, running, disabled, type}} (compteurs cumulés)."""
+        raise RouterError("supervision non disponible")
+
+    def ping(self, address: str, count: int = 3, routing_table: str = "") -> dict:
+        """{sent, received, loss_pct, avg_ms} ; routing_table : sortie par un lien WAN précis."""
+        raise RouterError("ping non disponible")
+
+    def routing_tables(self) -> list[str]:
+        return []
+
+    def default_routes(self) -> list[dict]:
+        return []
+
+    def dhcp_clients(self) -> list[dict]:
+        return []
+
+    def download_test(self, url: str, timeout: float = 60) -> dict:
+        """Télécharge url sans l'enregistrer : {bytes, seconds}."""
+        raise RouterError("test de débit non disponible")
+
     def close(self) -> None:  # pragma: no cover
         pass
 

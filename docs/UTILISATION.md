@@ -160,3 +160,45 @@ notifications. Le jeton est chiffré en base et n'est jamais renvoyé par l'API.
 
 Coût : Meta facture les messages de modèle selon la catégorie et le pays du destinataire
 (voir la grille tarifaire WhatsApp Business).
+
+## 5. Supervision Starlink (menu *Internet / Starlink*)
+
+Pour chaque connexion Internet (lien WAN) du routeur, HitProSpot mesure à chaque synchronisation
+(toutes les minutes environ) :
+
+| Mesure | Source sur le MikroTik |
+|---|---|
+| Débit descendant / montant | Compteurs de l'interface WAN (`/interface`), différence entre deux relevés |
+| Latence, perte | `ping` (3 paquets) vers la cible du lien, via la table de routage du lien |
+| Disponibilité 24 h / 7 j / 30 j | Part des relevés où l'interface est active et le ping répond |
+| Interruptions | Début, fin, durée et cause (interface coupée ou aucune réponse au ping) |
+| Consommation | Octets reçus + envoyés par jour et par mois |
+
+Les graphiques (6 h, 24 h, 7 j, 30 j) montrent le débit et la latence ; les zones roses sont les
+coupures. Les relevés sont conservés 30 jours (paramètre `wan.retention_days`).
+
+**Détecter** lit les routes par défaut et les clients DHCP du routeur et propose chaque lien
+trouvé. Indiquez la capacité de l'abonnement (ex. 220/25 Mb/s) : la barre devient orange à 70 %,
+rouge à 90 %, et l'alerte WhatsApp « saturation » se déclenche au-delà du seuil.
+
+**Test de débit** : le routeur télécharge un fichier de 25 Mo (Cloudflare par défaut) par le lien
+choisi. Pour ne pas gêner les clients, le test est refusé si le lien est déjà utilisé à plus de
+50 % ; un seul test à la fois par routeur. Le résultat est une estimation (un seul flux TCP).
+
+## 6. Plusieurs Starlink (multi-WAN)
+
+Déclarez chaque Starlink comme lien (rôle *Principal*, *Secours* ou *Répartition*, priorité 1 =
+principal, cible de ping différente par lien). Chaque lien est surveillé séparément.
+
+Le bouton **Multi-WAN** génère un script RouterOS :
+
+* **Secours automatique (failover)** : routes récursives avec `check-gateway=ping` ; si la
+  cible du lien principal ne répond plus, le trafic passe au lien suivant, puis revient.
+* **Répartition de charge (PCC)** : les nouvelles connexions sont réparties selon le poids de
+  chaque lien (une même connexion reste sur le même Starlink), avec secours si un lien tombe.
+
+Le script n'est **jamais appliqué automatiquement** : une erreur de routage peut couper l'accès
+au routeur. Relisez-le, ouvrez Winbox > New Terminal, activez **Safe Mode** (Ctrl+X), collez,
+testez (débranchez un Starlink), puis quittez Safe Mode pour valider. Relancer le script remplace
+la configuration `hps-wan` précédente. Les Starlink doivent avoir une passerelle stable (mode
+*bypass* : `100.64.0.1`).

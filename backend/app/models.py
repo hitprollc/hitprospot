@@ -17,6 +17,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -366,6 +367,76 @@ class Notification(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     dedup_key: Mapped[str] = mapped_column(String(80), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class WanLink(Base):
+    """Connexion Internet d'un routeur (Starlink ou autre) : supervision et répartition multi-WAN."""
+
+    __tablename__ = "wan_links"
+    __table_args__ = (UniqueConstraint("router_id", "interface", name="uq_wan_router_interface"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    interface: Mapped[str] = mapped_column(String(60))
+    gateway: Mapped[str] = mapped_column(String(64), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="starlink")  # starlink | fibre | 4g | autre
+    role: Mapped[str] = mapped_column(String(10), default="primary")  # primary | backup | balance
+    priority: Mapped[int] = mapped_column(Integer, default=1)  # ordre de secours (1 = principal)
+    weight: Mapped[int] = mapped_column(Integer, default=1)  # part de la répartition de charge
+    capacity_down_mbps: Mapped[int] = mapped_column(Integer, default=0)
+    capacity_up_mbps: Mapped[int] = mapped_column(Integer, default=0)
+    ping_target: Mapped[str] = mapped_column(String(64), default="1.1.1.1")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # état courant (dernière mesure)
+    online: Mapped[bool | None] = mapped_column(Boolean)
+    rx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    tx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    loss_pct: Mapped[float | None] = mapped_column(Float)
+    last_rx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_tx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_sample_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WanSample(Base):
+    """Mesure périodique d'un lien (débit moyen depuis la mesure précédente, latence, perte)."""
+
+    __tablename__ = "wan_samples"
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    rx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    tx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    rx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)  # consommés depuis la mesure précédente
+    tx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    loss_pct: Mapped[float | None] = mapped_column(Float)
+    up: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    __table_args__ = (Index("ix_wan_samples_link_ts", "link_id", "ts"),)
+
+
+class WanOutage(Base):
+    __tablename__ = "wan_outages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(120), default="")
+
+
+class SpeedTest(Base):
+    __tablename__ = "speed_tests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int | None] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"), index=True)
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    down_mbps: Mapped[float | None] = mapped_column(Float)
+    bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    seconds: Mapped[float] = mapped_column(Float, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok | failed | skipped
+    error: Mapped[str] = mapped_column(Text, default="")
 
 
 class PaymentEvent(Base):

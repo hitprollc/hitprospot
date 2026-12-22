@@ -61,6 +61,12 @@ DEFAULTS: dict[str, Any] = {
         "daily_report": True,
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
     },
+    "wan": {
+        "retention_days": 30,  # historique des mesures WAN
+        "ping_count": 3,
+        "speedtest_url": "https://speed.cloudflare.com/__down?bytes=25000000",  # 25 Mo
+        "speedtest_timeout": 60,
+    },
     "payments": {
         "moncash_enabled": False,
         "natcash_enabled": False,
