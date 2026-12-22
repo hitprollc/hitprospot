@@ -401,8 +401,8 @@ l'installation n'est pas proposée ; le site reste utilisable dans le navigateur
 ## 15. Application client (téléphone des clients)
 
 Adresse : `https://votre-domaine/app/` ; un lien « 📱 Application Wi-Fi » apparaît sur la page de
-connexion du hotspot (réinstallez le portail sur le routeur après la mise à jour : **Portail
-captif → Installer sur le routeur**). Réglages : **Paramètres → Application client**.
+connexion du hotspot (après la mise à jour, cliquez **Installer le portail** sur la fiche
+du routeur pour que le lien apparaisse). Réglages : **Paramètres → Application client**.
 
 **Gratuite sur le Wi-Fi :** le domaine du serveur est déjà dans le *walled garden* du hotspot
 (script hotspot) ; l'application et le paiement s'ouvrent donc sans code. Le reste d'Internet reste
