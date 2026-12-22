@@ -355,3 +355,27 @@ cours, 400 jours maximum), filtre par routeur.
 
 Les montants viennent des ventes enregistrées (prix réellement payé) : une vente est comptée à la
 première connexion du client, ou au paiement pour les achats en ligne et les ventes au comptoir.
+
+## 13. Alerte si le serveur HitProSpot tombe
+
+Un serveur arrêté (coupure de courant, VPS en panne, Internet coupé) ne peut pas envoyer d'alerte
+lui-même : c'est un service **extérieur** qui doit remarquer son silence. Les codes Wi-Fi continuent
+de fonctionner sur le MikroTik pendant la panne ; seules les ventes en ligne et la supervision
+s'arrêtent.
+
+**Méthode 1 : heartbeat (recommandée).** Créez un contrôle sur un service de surveillance, par
+exemple Healthchecks.io (« Check », période 5 min, délai de grâce 5 min) ou un moniteur *Push*
+d'Uptime Kuma installé sur une autre machine. Copiez l'URL de ping (ex.
+`https://hc-ping.com/<uuid>` ou `https://kuma.example.com/api/push/<jeton>?status=up`) dans
+**Intégrations → Surveillance externe** puis *Tester*. Le worker appelle cette URL après chaque cycle
+réussi (au plus une fois par minute) ; si un cycle échoue (base de données, erreur interne), il
+n'appelle pas, et le service vous prévient par les canaux que vous y avez configurés (e-mail,
+Telegram, SMS… selon le service). L'URL contient un jeton : elle est chiffrée et jamais réaffichée.
+
+**Méthode 2 : sonde HTTP.** Un moniteur HTTP extérieur (UptimeRobot, Uptime Kuma…) interroge
+`https://votre-domaine/api/health/full` : réponse 200 si la base de données répond et si le worker a
+terminé un cycle depuis moins de 5 minutes (ou 3 intervalles de synchronisation), 503 sinon.
+`/api/health` (sans `/full`) indique seulement que l'API répond.
+
+Les alertes WhatsApp du module 4 restent utiles pour les **routeurs** ; elles ne peuvent pas signaler
+la panne du serveur qui les envoie.

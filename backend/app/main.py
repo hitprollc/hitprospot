@@ -52,6 +52,19 @@ def health():
     return {"status": "ok", "demo_mode": s.demo_mode}
 
 
+@app.get("/api/health/full")
+def health_full():
+    """Pour un moniteur extérieur : 503 si la base ou le worker ne fonctionnent plus."""
+    from .services.heartbeat import status
+
+    db = SessionLocal()
+    try:
+        code, body = status(db)
+    finally:
+        db.close()
+    return JSONResponse(body, status_code=code)
+
+
 @app.on_event("startup")
 def bootstrap():
     db = SessionLocal()
