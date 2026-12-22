@@ -248,6 +248,35 @@ class RouterOSDriver(RouterDriverBase):
             self._req("PUT", "/system/script", json=body)
         return True
 
+    def execute(self, script: str) -> str:
+        """Exécute un script et renvoie sa sortie (POST /rest/execute avec as-string)."""
+        res = self._req("POST", "/execute", json={"script": script, "as-string": ""})
+        if isinstance(res, dict):
+            return str(res.get("ret", "")).strip()
+        return ""
+
+    def renew_user(self, name, validity_seconds, profile, limit_uptime_seconds, limit_bytes_total, old_validity_seconds):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
+            raise RouterError("nom de code ou de profil invalide")
+        lu = format_ros_duration(limit_uptime_seconds) if limit_uptime_seconds else "0s"
+        script = (
+            ':local f [:parse [/system script get hps-renew source]]; '
+            f'$f u="{name}" v={int(validity_seconds)} ov={int(old_validity_seconds)} p="{profile}" '
+            f'lu={lu} lb={int(limit_bytes_total)}'
+        )
+        out = self.execute(script)
+        if out in ("absent", "reset", "added", "unsynced") or out.startswith("extended="):
+            return out
+        # sortie non disponible (version RouterOS) : on déduit le résultat de l'état du code
+        users = self._find("/ip/hotspot/user", name=name)
+        if not users:
+            return "absent"
+        c = users[0].get("comment", "")
+        m = re.search(r"\|xts=(\d+)", c)
+        if m:
+            return f"extended={m.group(1)}"
+        return "added" if "|add=" in c else "reset"
+
     def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
                          comment: str = "") -> bool:
         body = {"name": name, "interval": interval, "on-event": on_event, "policy": policy,

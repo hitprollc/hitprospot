@@ -69,3 +69,24 @@ def test_scripts_and_unbind_mac():
     d.unbind_mac("123")
     patch = [c for c in calls if c[0] == "PATCH" and c[1] == "/rest/ip/hotspot/user/*U"][0][2]
     assert patch["mac-address"] == "00:00:00:00:00:00" and "|mac=" not in patch["comment"]
+
+
+def test_renew_user_executes_script_and_validates_names():
+    import pytest
+
+    from app.mikrotik.base import RouterError
+
+    calls = []
+
+    def h(req: httpx.Request):
+        calls.append((req.method, req.url.path, json.loads(req.content or b"null")))
+        if req.url.path == "/rest/execute":
+            return httpx.Response(200, json={"ret": "extended=1900000000"})
+        return httpx.Response(200, json=[])
+
+    d = make(h)
+    assert d.renew_user("123456", 86400, "hps-1j", 0, 0, 3600) == "extended=1900000000"
+    script = calls[0][2]["script"]
+    assert calls[0][:2] == ("POST", "/rest/execute") and 'u="123456" v=86400 ov=3600 p="hps-1j"' in script
+    with pytest.raises(RouterError):
+        d.renew_user('1"; /system reset', 60, "hps-1j", 0, 0, 0)  # injection impossible

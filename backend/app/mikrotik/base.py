@@ -118,6 +118,14 @@ class RouterDriverBase(ABC):
 
     # --- anti-partage ---
     @abstractmethod
+    def renew_user(self, name: str, validity_seconds: int, profile: str, limit_uptime_seconds: int,
+                   limit_bytes_total: int, old_validity_seconds: int) -> str:
+        """Renouvelle un code sur le routeur (script hps-renew).
+
+        Retourne « absent », « reset », « added », « unsynced » ou « extended=<epoch> ».
+        """
+        raise NotImplementedError
+
     def unbind_mac(self, name: str) -> None:
         """Délie le code de l'appareil (il se liera au prochain appareil qui se connecte)."""
 

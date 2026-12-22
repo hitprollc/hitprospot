@@ -110,6 +110,7 @@ export default function Resellers() {
             <div className="grid gap-3 sm:grid-cols-3">
               <Toggle checked={perms.generate} onChange={(v) => setPerm('generate', v)} label={t('perm_generate')} />
               <Toggle checked={perms.sell} onChange={(v) => setPerm('sell', v)} label={t('perm_sell')} />
+              <Toggle checked={perms.renew} onChange={(v) => setPerm('renew', v)} label={t('perm_renew')} />
               <Toggle checked={perms.view_sessions} onChange={(v) => setPerm('view_sessions', v)} label={t('perm_view_sessions')} />
             </div>
             <Field label={t('max_batch')}><Input type="number" min={1} max={2000} value={perms.max_batch} onChange={(e) => setPerm('max_batch', Number(e.target.value))} /></Field>

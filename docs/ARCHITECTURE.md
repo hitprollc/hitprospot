@@ -76,7 +76,8 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `plans` | Validité, temps cumulé, quota, vitesses, appareils, prix HTG / USD, visibilité |
 | `voucher_batches` | Lots générés (paramètres, routeur, revendeur, nombre envoyé) |
 | `vouchers` | Code, mot de passe, statut (`new`, `active`, `expired`, `disabled`, `deleted`), prix figé, 1re connexion, expiration, consommation, dernière MAC |
-| `sales` | Une vente par voucher (canal, montants HTG / USD, commission, paiement) |
+| `sales` | Une vente initiale par code + une vente par renouvellement (canal, montants HTG / USD, commission, paiement) |
+| `renewals` | Renouvellements (forfait, ancien état, nouvelle échéance, canal, paiement, revendeur, état d'application sur le routeur) |
 | `resellers` | Commission % (par défaut et par forfait), mode prépayé / postpayé, portefeuille, crédit autorisé, solde dû, permissions |
 | `reseller_transactions` | Historique de chaque mouvement revendeur (recharge, achat de codes, vente, règlement, ajustement, remboursement) avec solde après opération |
 | `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |

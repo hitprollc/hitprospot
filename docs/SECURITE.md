@@ -55,7 +55,7 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 
 | Élément | Pourquoi |
 |---|---|
-| Scripts `hps-start` / `hps-expire` / `hps-guard` | Syntaxe RouterOS (`:parse` avec arguments, `:timestamp`, `:tonsec`) vérifiée par la structure seulement |
+| Scripts `hps-start` / `hps-expire` / `hps-guard` / `hps-renew`, appel `POST /rest/execute` | Syntaxe RouterOS (`:parse` avec arguments, `:timestamp`, `:tonsec`) vérifiée par la structure seulement |
 | Verrou MAC (`mac-address` du code) et message du journal hotspot | Libellé exact des refus à confirmer pour le classement |
 | Script de protection (IPv6, FastTrack, TTL, isolation) | Dépend de la configuration réelle du routeur |
 | Épinglage du certificat `hps-api` RouterOS | Testé contre un certificat équivalent, pas contre RouterOS |
@@ -112,6 +112,17 @@ Notez pour chaque étape : OK / KO + capture.
 20. MonCash sandbox : achat depuis le portail ; le code s'affiche ; fermer la page avant la fin et
     vérifier la récupération par numéro de téléphone ; **Historique** de la commande complet.
 21. Rafraîchir plusieurs fois l'URL de retour : toujours un seul code.
+
+**Renouvellement (module 2)**
+22. Code en cours : **Renouveler** → `/ip hotspot user print detail where name=<code>` montre `xts=`
+    repoussé de la durée du forfait ; `/system scheduler print where name~"hps-exp"` montre un
+    intervalle égal au temps restant. Le code expire à la nouvelle échéance.
+23. Code expiré : **Renouveler** → le code est réactivé sans `first=`/`expired=` ; la connexion
+    fonctionne et l'échéance repart de cette connexion.
+24. Code jamais utilisé, renouvelé avec un autre forfait : à la 1re connexion, `xts=` = maintenant
+    + durée du nouveau forfait + durée de l'ancien.
+25. Débrancher le tunnel WireGuard, renouveler : le renouvellement reste « En attente » ;
+    rebrancher : appliqué à la synchro suivante.
 
 ## 6. Risques restants
 

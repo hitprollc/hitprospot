@@ -41,13 +41,16 @@ def test_on_login_script():
 
 def test_router_scripts_balanced_and_safe():
     """Scripts d'expiration autonome : désactivation (pas suppression) => historique persistant."""
-    from app.mikrotik.scripts import HPS_EXPIRE, HPS_GUARD, HPS_START
-    for src in (HPS_START, HPS_EXPIRE, HPS_GUARD):
+    from app.mikrotik.scripts import HPS_EXPIRE, HPS_GUARD, HPS_RENEW, HPS_START
+    for src in (HPS_START, HPS_EXPIRE, HPS_GUARD, HPS_RENEW):
         assert src.count("{") == src.count("}") and src.count("[") == src.count("]") and src.count("(") == src.count(")")
     assert "disabled=yes" in HPS_EXPIRE and "/ip hotspot user remove" not in HPS_EXPIRE and "|expired=" in HPS_EXPIRE
     # l'horloge doit être synchronisée (NTP) avant de démarrer/échoir un code
     assert 'ntp client get status' in HPS_START and 'ntp client get status' in HPS_GUARD and "|pend=" in HPS_START
     assert "|xts=" in HPS_START and "mac-address=$m" in HPS_START
+    # renouvellement : durée mise de côté (|add=) prise en compte au démarrage ; NTP exigé pour prolonger
+    assert "|add=" in HPS_START and "[:totime $tv]" in HPS_START
+    assert 'ntp client get status' in HPS_RENEW and "reset-counters" in HPS_RENEW and ":put $res" in HPS_RENEW
 
 
 def test_provisioning_script():

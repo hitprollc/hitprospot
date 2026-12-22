@@ -151,8 +151,13 @@ def collect_security_events(db: Session, router: Router, drv) -> int:
     return added
 
 
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id: int | None = None) -> Sale | None:
-    if db.execute(select(Sale.id).where(Sale.voucher_id == v.id)).first():
+    """Vente initiale d'un code (une seule par code ; les renouvellements ont leur propre vente)."""
+    if db.execute(select(Sale.id).where(Sale.voucher_id == v.id, Sale.renewal_id.is_(None))).first():
         return None
     commission = Decimal("0")
     if v.reseller_id:
@@ -175,6 +180,16 @@ def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id:
 
 
 def sync_router(db: Session, router: Router) -> dict:
+    from .locks import router_lock
+
+    with router_lock(router.id):
+        from .renewals import apply_pending
+
+        apply_pending(db, router)
+        return _sync_router(db, router)
+
+
+def _sync_router(db: Session, router: Router) -> dict:
     report = {"router": router.name, "online": False, "activated": 0, "expired": 0, "removed": 0, "pushed": 0, "error": ""}
     try:
         drv = get_driver(db, router)
@@ -279,7 +294,7 @@ def sync_router(db: Session, router: Router) -> dict:
             exhausted = True
         if plan and plan.uptime_limit_seconds and u.uptime_seconds >= plan.uptime_limit_seconds:
             exhausted = True
-        if v.expires_at and now > v.expires_at + GRACE:
+        if v.expires_at and now > _aware(v.expires_at) + GRACE:
             exhausted = True
         if exhausted and v.status in (VoucherStatus.active, VoucherStatus.new) and v.first_login_at:
             to_remove.append(v)

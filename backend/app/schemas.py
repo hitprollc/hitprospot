@@ -246,6 +246,36 @@ class ResellerBatchIn(BaseModel):
     note: str = Field(default="", max_length=255)
 
 
+class RenewalOut(ORM):
+    id: int
+    voucher_id: int
+    code: str = ""
+    plan_id: int
+    plan_name: str = ""
+    previous_plan_id: int | None
+    previous_status: str
+    previous_expires_at: datetime | None
+    new_expires_at: datetime | None
+    amount_htg: Decimal
+    amount_usd: Decimal
+    channel: str
+    payment_id: int | None
+    reseller_id: int | None
+    status: str
+    mode: str
+    attempts: int
+    error: str
+    note: str
+    created_at: datetime
+    applied_at: datetime | None
+
+
+class ResellerRenewIn(BaseModel):
+    code: str = Field(min_length=3, max_length=64)
+    plan_id: int
+    router_id: int | None = None
+
+
 class ResellerSellIn(BaseModel):
     plan_id: int
     router_id: int

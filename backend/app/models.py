@@ -261,8 +261,14 @@ class Sale(Base):
     """Une vente = un voucher activé (1re connexion) ou payé en ligne."""
 
     __tablename__ = "sales"
+    __table_args__ = (
+        # une seule vente « initiale » par code ; chaque renouvellement crée sa propre vente
+        Index("uq_sales_voucher_initial", "voucher_id", unique=True,
+              postgresql_where=text("renewal_id IS NULL"), sqlite_where=text("renewal_id IS NULL")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
-    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), unique=True)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), index=True)
+    renewal_id: Mapped[int | None] = mapped_column(ForeignKey("renewals.id", ondelete="SET NULL"), unique=True)
     plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
     router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
     reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"), index=True)
@@ -297,6 +303,8 @@ class Payment(TimestampMixin, Base):
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
     # un paiement confirmé donne droit à UN SEUL code (contrainte d'unicité en base)
     voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    # paiement d'un renouvellement : le code existant est prolongé au lieu d'en créer un nouveau
+    renew_voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
     # jeton secret donnant accès à la page de résultat (affichage du code)
     access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")
@@ -306,7 +314,41 @@ class Payment(TimestampMixin, Base):
 
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
-    voucher: Mapped[Voucher | None] = relationship()
+    voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
+
+
+class Renewal(Base):
+    """Renouvellement d'un code existant (le client garde son code).
+
+    Enregistré d'abord en base (avec la vente), puis appliqué sur le MikroTik. Si le routeur est
+    injoignable, le renouvellement reste « pending » et le worker le réapplique à chaque cycle.
+    """
+
+    __tablename__ = "renewals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voucher_id: Mapped[int] = mapped_column(ForeignKey("vouchers.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    previous_plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
+    previous_status: Mapped[str] = mapped_column(String(20), default="")
+    previous_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    new_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    validity_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    channel: Mapped[str] = mapped_column(String(20), default="manual")  # manual | reseller | <fournisseur de paiement>
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), unique=True)
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending | applied | failed
+    mode: Mapped[str] = mapped_column(String(12), default="")  # extended | reset | added | repushed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    voucher: Mapped[Voucher] = relationship()
+    plan: Mapped[Plan] = relationship(foreign_keys=[plan_id])
 
 
 class PaymentEvent(Base):

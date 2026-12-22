@@ -38,7 +38,15 @@ HPS_START = r""":local id [/ip hotspot user find where name=$u]
     :local d [/system clock get date]
     :local t [/system clock get time]
     :if ([:find $c "|first="] = nil) do={ :set c ($c . "|first=" . $d . " " . $t) }
-    :if ([:tonum $v] = 0) do={
+    :local tv [:tonum $v]
+    :local ap [:find $c "|add="]
+    :if ($ap != nil) do={
+      :local r [:pick $c ($ap + 5) [:len $c]]
+      :local e [:find $r "|"]
+      :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+      :set tv ($tv + [:tonum $r])
+    }
+    :if ($tv = 0) do={
       /ip hotspot user set $id comment=$c
     } else={
       :if ($synced) do={
@@ -46,9 +54,9 @@ HPS_START = r""":local id [/ip hotspot user find where name=$u]
         :local sn ("hps-exp-" . $u)
         :if ([:len [/system scheduler find where name=$sn]] = 0) do={
           :local ev (":local f [:parse [/system script get hps-expire source]]; \$f u=\"" . $u . "\"")
-          /system scheduler add name=$sn start-date=$d start-time=$t interval=$vs on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
+          /system scheduler add name=$sn start-date=$d start-time=$t interval=[:totime $tv] on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
         }
-        /ip hotspot user set $id comment=($c . "|xts=" . ($now + [:tonum $v]))
+        /ip hotspot user set $id comment=($c . "|xts=" . ($now + $tv))
         :log info ("hitprospot: code " . $u . " active")
       } else={
         :if ([:find $c "|pend="] = nil) do={ :set c ($c . "|pend=" . $v . "/" . $vs) }
@@ -101,7 +109,75 @@ HPS_GUARD = r""":local synced true
 }
 """
 
-ROUTER_SCRIPTS = {"hps-start": HPS_START, "hps-expire": HPS_EXPIRE, "hps-guard": HPS_GUARD}
+# Renouvellement d'un code existant (appelé par le VPS via /execute) :
+# - code expiré (|expired=) : réactivé « comme neuf », le décompte reprend à la prochaine connexion ;
+# - code en cours (|xts=) : l'échéance est repoussée de v secondes (à partir de maintenant si déjà
+#   dépassée) et le scheduler recréé ; refusé si l'horloge n'est pas synchronisée ;
+# - code pas encore utilisé : le profil passe au nouveau forfait et la durée de l'ancien (ov) est
+#   mise de côté (|add=) : à la 1re connexion, validité = nouveau forfait + durées déjà achetées.
+# Le profil (vitesse) et les limites du nouveau forfait sont appliqués, les compteurs remis à zéro.
+# Affiche le résultat : absent | reset | added | unsynced | extended=<epoch>
+HPS_RENEW = r""":local res ""
+:local id [/ip hotspot user find where name=$u]
+:if ([:len $id] = 0) do={ :set res "absent" } else={
+  :local c [/ip hotspot user get $id comment]
+  :local base $c
+  :local bp [:find $c "|"]
+  :if ($bp != nil) do={ :set base [:pick $c 0 $bp] }
+  :local mac ""
+  :local mp [:find $c "|mac="]
+  :if ($mp != nil) do={
+    :local r [:pick $c ($mp + 5) [:len $c]]
+    :local e [:find $r "|"]
+    :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+    :set mac ("|mac=" . $r)
+  }
+  :local sn ("hps-exp-" . $u)
+  :local xp [:find $c "|xts="]
+  :if ([:find $c "|expired="] != nil) do={
+    /system scheduler remove [find where name=$sn]
+    /ip hotspot user set $id disabled=no profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=($base . $mac)
+    /ip hotspot user reset-counters $id
+    :set res "reset"
+  } else={
+    :if ($xp != nil) do={
+      :local synced true
+      :do { :if ([/system ntp client get status] != "synchronized") do={ :set synced false } } on-error={}
+      :if (!$synced) do={ :set res "unsynced" } else={
+        :local now ([:tonsec [:timestamp]] / 1000000000)
+        :local r [:pick $c ($xp + 5) [:len $c]]
+        :local e [:find $r "|"]
+        :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+        :local nx ([:tonum $r] + [:tonum $v])
+        :if ($now > [:tonum $r]) do={ :set nx ($now + [:tonum $v]) }
+        :local nc ([:pick $c 0 $xp] . [:pick $c ($xp + 5 + [:len $r]) [:len $c]] . "|xts=" . $nx)
+        /system scheduler remove [find where name=$sn]
+        :local ev (":local f [:parse [/system script get hps-expire source]]; \$f u=\"" . $u . "\"")
+        /system scheduler add name=$sn start-date=[/system clock get date] start-time=[/system clock get time] interval=[:totime ($nx - $now)] on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
+        /ip hotspot user set $id profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=$nc
+        /ip hotspot user reset-counters $id
+        :set res ("extended=" . $nx)
+      }
+    } else={
+      :local add [:tonum $ov]
+      :local ap [:find $c "|add="]
+      :local nc $c
+      :if ($ap != nil) do={
+        :local r [:pick $c ($ap + 5) [:len $c]]
+        :local e [:find $r "|"]
+        :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+        :set add ($add + [:tonum $r])
+        :set nc ([:pick $c 0 $ap] . [:pick $c ($ap + 5 + [:len $r]) [:len $c]])
+      }
+      /ip hotspot user set $id profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=($nc . "|add=" . $add)
+      :set res "added"
+    }
+  }
+}
+:put $res
+"""
+
+ROUTER_SCRIPTS = {"hps-start": HPS_START, "hps-expire": HPS_EXPIRE, "hps-guard": HPS_GUARD, "hps-renew": HPS_RENEW}
 GUARD_SCHEDULER = {"name": "hps-guard", "interval": "1m", "start-time": "startup",
                    "on-event": "/system script run hps-guard", "policy": SCRIPT_POLICY,
                    "comment": "hitprospot: expiration de secours"}

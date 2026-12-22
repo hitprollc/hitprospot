@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 
-from ..models import Payment, PaymentStatus, Plan, Router, Voucher
+from ..models import Payment, PaymentStatus, Plan, Renewal, Router, Voucher
 from ..payments.base import PaymentError
 from ..payments.registry import enabled_providers, get_provider
 from ..services import integrations
@@ -20,6 +20,7 @@ from ..services.ratelimit import Limiter
 
 router = APIRouter(tags=["public"])
 buy_limiter = Limiter(max_hits=20, window=600)
+renew_limiter = Limiter(max_hits=10, window=900)  # recherche de code : limite l'énumération
 
 
 def _router(db: Session, router_id: int) -> Router:
@@ -87,9 +88,13 @@ def buy_result(order_id: str, request: Request, t: str = "", error: str = "", db
     p = _payment(db, order_id)
     allowed = _authorized(p, request, t)
     v = db.get(Voucher, p.voucher_id) if (p.voucher_id and allowed) else None
+    renewal = None
+    if p.renew_voucher_id and allowed and p.status == PaymentStatus.paid:
+        renewal = db.execute(select(Renewal).where(Renewal.payment_id == p.id)).scalar_one_or_none()
+        v = db.get(Voucher, p.renew_voucher_id) if renewal else None
     prov = get_provider(p.provider, db)
     return HTMLResponse(render_page(db, p.router, "buy_result.html", payment=p, voucher=v, manual=bool(prov and prov.manual),
-                                    allowed=allowed, error=error, plan_summary=plan_summary(p.plan),
+                                    allowed=allowed, error=error, plan_summary=plan_summary(p.plan), renewal=renewal,
                                     login_url=login_url(p.router, v.code, v.password) if v else ""))
 
 
@@ -114,15 +119,16 @@ def claim(order_id: str, request: Request, phone: str = Form(""), db: Session = 
 
 
 @router.get("/buy/{router_id}", response_class=HTMLResponse)
-def buy_page(router_id: int, db: Session = Depends(get_db), error: str = ""):
+def buy_page(router_id: int, db: Session = Depends(get_db), error: str = "", renew_code: str = ""):
     r = _router(db, router_id)
     provs = [get_provider(n, db) for n in enabled_providers(db)]
-    return HTMLResponse(render_page(db, r, "buy.html", providers=[{"name": p.name, "label": p.label, "currency": p.currency} for p in provs], error=error))
+    return HTMLResponse(render_page(db, r, "buy.html", providers=[{"name": p.name, "label": p.label, "currency": p.currency} for p in provs], error=error,
+                                    renew_code=re.sub(r"[^A-Za-z0-9_-]", "", renew_code)[:40]))
 
 
 @router.post("/buy/{router_id}")
 def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: str = Form(...), phone: str = Form(""),
-        db: Session = Depends(get_db)):
+        renew_code: str = Form(""), db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "?"
     if not buy_limiter.allow(ip):
         raise HTTPException(429, "Trop de demandes")
@@ -135,7 +141,20 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
     currency = prov.currency
     if (plan.price_usd if currency == "USD" else plan.price_htg) <= 0:
         return RedirectResponse(f"/buy/{router_id}?error=Prix+{currency}+non+défini+pour+ce+forfait", status_code=303)
-    pay = create_payment(db, provider, plan, r, currency, phone[:40])
+    renew = None
+    renew_code = re.sub(r"\s+", "", renew_code)[:40]
+    if renew_code:
+        # renouvellement : le client garde son code, la durée s'ajoute après paiement
+        from ..services.renewals import RENEWABLE
+
+        if not renew_limiter.allow(ip):
+            raise HTTPException(429, "Trop de demandes")
+        renew_limiter.hit(ip)
+        renew = db.execute(select(Voucher).where(Voucher.router_id == r.id, Voucher.code == renew_code,
+                                                 Voucher.status.in_(RENEWABLE))).scalar_one_or_none()
+        if not renew:
+            return RedirectResponse(f"/buy/{router_id}?error=Code+introuvable+/+K%C3%B2d+la+pa+egziste", status_code=303)
+    pay = create_payment(db, provider, plan, r, currency, phone[:40], renew_voucher=renew)
     try:
         res = prov.create(pay, f"{integrations.public_url(db)}/api/public/payments/{provider}/return?t={pay.access_token}")
     except (PaymentError, httpx.HTTPError) as e:

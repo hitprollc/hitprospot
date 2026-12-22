@@ -20,7 +20,7 @@ export default function Payments() {
   const { data: settings } = useFetch<any>('/api/settings')
   const { data: rec, reload: reloadRec } = useFetch<any>('/api/payments/reconciliation', [data])
   const [events, setEvents] = useState<any | null>(null)
-  const anomalies = rec ? rec.paid_without_voucher.length + rec.voucher_not_on_router.length + rec.stale_pending.length + rec.recent_errors.length : 0
+  const anomalies = rec ? rec.paid_without_voucher.length + rec.voucher_not_on_router.length + (rec.renewals_pending?.length ?? 0) + rec.stale_pending.length + rec.recent_errors.length : 0
   const reconcile = async () => {
     setBusy('reconcile')
     try { const r = await api<any>('/api/payments/reconcile', { method: 'POST' }); toast(`${r.recovered} / ${r.pushed}`); reload(); reloadRec() } catch (e: any) { toast(e.message, 'err') }
@@ -56,12 +56,12 @@ export default function Payments() {
       </Card>}
       {rec && <Card title={t('reconciliation')} className="mb-6" action={<Button size="sm" variant="secondary" loading={busy === 'reconcile'} onClick={reconcile}>{t('reconcile')}</Button>}>
         {anomalies === 0 ? <div className="text-sm text-emerald-600">✓ {t('rec_ok')}</div> : (
-          <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {(['paid_without_voucher', 'voucher_not_on_router', 'stale_pending', 'recent_errors'] as const).map((k) => (
+          <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+            {(['paid_without_voucher', 'voucher_not_on_router', 'renewals_pending', 'stale_pending', 'recent_errors'] as const).map((k) => (
               <div key={k} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <div className="text-xs text-slate-500">{t('rec_' + k)}</div>
                 <div className={rec[k].length ? 'text-lg font-semibold text-amber-600' : 'text-lg font-semibold'}>{rec[k].length}</div>
-                {rec[k].slice(0, 3).map((x: any, i: number) => <div key={i} className="truncate font-mono text-[11px] text-slate-400">{x.order_id || x.event} {x.code || x.detail?.error || ''}</div>)}
+                {rec[k].slice(0, 3).map((x: any, i: number) => <div key={i} className="truncate font-mono text-[11px] text-slate-400">{x.order_id || x.event || (x.voucher_id && `#${x.voucher_id}`)} {x.code || x.detail?.error || x.error || ''}</div>)}
               </div>
             ))}
           </div>)}

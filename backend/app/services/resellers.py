@@ -146,3 +146,19 @@ def refund_unused(db: Session, v: Voucher, user: User | None) -> Decimal:
     v.reseller_paid = False
     _tx(db, r, "refund", "wallet", amount, user=user, voucher_id=v.id, note=f"{v.code} non utilisé")
     return amount
+
+
+def charge_renewal(db: Session, reseller: Reseller, plan: Plan, v: Voucher, renewal, user: User | None) -> Decimal:
+    """Renouvellement vendu par un revendeur : prépayé = débit du portefeuille, postpayé = solde dû."""
+    r = _locked(db, reseller.id)
+    commission = commission_amount(r, plan.id, renewal.amount_htg)
+    due = Decimal(renewal.amount_htg) - commission
+    if r.billing_mode == "prepaid":
+        if due > Decimal(r.wallet_htg) + Decimal(r.credit_limit_htg):
+            raise ValueError(f"Solde du portefeuille insuffisant : {due:.2f} HTG requis")
+        r.wallet_htg = Decimal(r.wallet_htg) - due
+        _tx(db, r, "renewal", "wallet", -due, user=user, commission=commission, voucher_id=v.id, note=f"{v.code} · {plan.name}")
+    else:
+        r.balance_htg = Decimal(r.balance_htg) + due
+        _tx(db, r, "renewal", "balance", due, user=user, commission=commission, voucher_id=v.id, note=f"{v.code} · {plan.name}")
+    return commission

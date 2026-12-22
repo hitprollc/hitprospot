@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_roles
 from ..models import Plan, Reseller, Role, Router, Sale, User, Voucher, VoucherStatus
-from ..schemas import BatchOut, ResellerBatchIn, ResellerOut, ResellerSellIn, VoucherOut
+from ..schemas import BatchOut, ResellerBatchIn, ResellerOut, ResellerRenewIn, ResellerSellIn, VoucherOut
 from ..services import resellers as svc
 from ..services.audit import audit
 from ..services.sync import record_sale
@@ -117,3 +117,35 @@ def sell(data: ResellerSellIn, db: Session = Depends(get_db), user: User = Depen
     audit(db, user, "sell", "voucher", v.id, code=v.code, reseller=r.id)
     db.commit()
     return VoucherOut.model_validate(v)
+
+
+@router.post("/renew", status_code=201)
+def renew(data: ResellerRenewIn, db: Session = Depends(get_db), user: User = Depends(reseller_user)):
+    """Renouvelle le code d'un client (il garde son code). Débite le portefeuille ou augmente le solde dû."""
+    from ..services.renewals import RenewalError, apply_now, create_renewal
+    from .renewals import out
+
+    r = _me(db, user)
+    if not svc.permissions(r).get("renew"):
+        raise HTTPException(403, "Action non autorisée pour ce revendeur")
+    code = data.code.strip()
+    q = select(Voucher).where(Voucher.code == code)
+    if data.router_id:
+        q = q.where(Voucher.router_id == data.router_id)
+    found = [v for v in db.execute(q).scalars() if svc.allowed_router(r, db.get(Router, v.router_id))]
+    if not found:
+        raise HTTPException(404, "Code introuvable")
+    if len(found) > 1:
+        raise HTTPException(409, "Ce code existe sur plusieurs routeurs : choisissez le routeur")
+    v = found[0]
+    plan = db.get(Plan, data.plan_id)
+    if not plan or not svc.allowed_plan(r, plan):
+        raise HTTPException(403, "Forfait non autorisé")
+    try:
+        ren = create_renewal(db, v, plan, channel="reseller", user=user, reseller=r)
+    except (RenewalError, ValueError) as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    audit(db, user, "renew", "voucher", v.id, code=v.code, plan=plan.code, reseller=r.id)
+    db.commit()
+    return out(db, apply_now(db, ren))

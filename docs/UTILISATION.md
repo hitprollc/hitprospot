@@ -57,3 +57,42 @@ deux ventes ou recharges simultanées ne peuvent pas fausser le solde.
 
 La **vente au comptoir** refuse de remettre un code qui n'a pas pu être envoyé au routeur : le
 revendeur voit l'erreur et le code reste en stock jusqu'au prochain envoi.
+
+## 2. Renouvellement des forfaits
+
+Le client **garde son code**. Le renouvellement peut se faire :
+
+- **par l'équipe** : *Codes Wi-Fi → Renouveler* (choix du forfait, vente enregistrée ou geste
+  commercial gratuit, note) ;
+- **par un revendeur** autorisé (permission *Renouveler les codes clients*) : *Mon espace →
+  Renouveler un code client*. Prépayé : le portefeuille est débité ; postpayé : le solde dû augmente ;
+- **par le client lui-même**, après paiement en ligne : sur la page d'achat, *J'ai déjà un code :
+  le renouveler*, ou le bouton *Renouveler mon code* de la page « Vous êtes connecté ».
+
+### Effet sur le code
+
+| État du code | Résultat |
+|---|---|
+| En cours | La durée du forfait s'ajoute au temps restant (si l'échéance est déjà passée, à partir de maintenant). |
+| Expiré (même déjà nettoyé du routeur) | Le code redevient utilisable ; le décompte reprend à sa prochaine connexion. |
+| Jamais utilisé | La durée s'ajoute : à la 1re connexion, validité = forfait choisi + durée déjà achetée. |
+
+Le profil du forfait choisi (vitesse, appareils, quota, temps cumulé) est appliqué et les
+compteurs de consommation sont remis à zéro. Une session déjà ouverte garde son ancienne vitesse
+jusqu'à la reconnexion.
+
+### Fiabilité
+
+- Le renouvellement et sa vente sont enregistrés **dans la même transaction** que la confirmation
+  du paiement : un paiement confirmé ne peut pas être perdu, même avec deux confirmations
+  simultanées du fournisseur.
+- Il est ensuite appliqué sur le MikroTik (script `hps-renew`). Si le routeur est hors ligne ou si
+  son horloge n'est pas synchronisée, il reste **en attente** et le worker le réapplique à chaque
+  synchronisation. Les renouvellements en attente apparaissent dans *Paiements en ligne →
+  Réconciliation* et dans l'historique du code (bouton *Réessayer*).
+- La synchronisation d'un routeur et l'application d'un renouvellement sont sérialisées (verrou
+  PostgreSQL) : la synchro ne peut pas nettoyer un code qu'on vient de renouveler.
+- Chaque renouvellement crée sa propre vente (les rapports de ventes les comptent).
+
+La recherche d'un code sur la page publique est limitée à 10 essais par 15 minutes et par adresse
+IP, pour empêcher de deviner des codes.

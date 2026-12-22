@@ -11,7 +11,7 @@ import { TxTable } from '../components/ResellerTx'
 
 type Me = {
   reseller: any
-  permissions: { generate: boolean; sell: boolean; view_sessions: boolean; max_batch: number }
+  permissions: { generate: boolean; sell: boolean; renew: boolean; view_sessions: boolean; max_batch: number }
   available_htg: number | null
   today: { count: number; htg: number; commission_htg: number }
   week: { count: number; htg: number; commission_htg: number }
@@ -29,6 +29,7 @@ export default function MyShop() {
   const [busy, setBusy] = useState<number | null>(null)
   const [gen, setGen] = useState<{ plan: Me['plans'][number]; quantity: number } | null>(null)
   const [txKey, setTxKey] = useState(0)
+  const [ren, setRen] = useState<{ code: string; plan_id: number | null }>({ code: '', plan_id: null })
   if (!data) return null
   const r = data.reseller
   const prepaid = r.billing_mode === 'prepaid'
@@ -47,6 +48,15 @@ export default function MyShop() {
       const res = await api<any>('/api/reseller/batches', { body: { plan_id: gen.plan.id, router_id: rid, quantity: gen.quantity } })
       setGen(null); reload(); setTxKey((k) => k + 1)
       toast(res.errors?.length ? res.errors[0] : t('saved'), res.errors?.length ? 'err' : undefined)
+    } catch (e: any) { toast(e.message, 'err') }
+  }
+
+  const renew = async () => {
+    const planId = ren.plan_id ?? data.plans[0]?.id
+    try {
+      const res = await api<any>('/api/reseller/renew', { body: { code: ren.code.trim(), plan_id: planId, router_id: rid } })
+      toast(res.status === 'applied' ? `${t('renewed')} : ${res.code}` : `${t('renew_pending')} : ${res.error}`, res.status === 'applied' ? undefined : 'err')
+      setRen({ code: '', plan_id: planId }); reload(); setTxKey((k) => k + 1)
     } catch (e: any) { toast(e.message, 'err') }
   }
 
@@ -83,6 +93,16 @@ export default function MyShop() {
           </Card>
         ))}
       </div>
+
+      {data.permissions.renew && <Card className="mt-6" title={t('renew_code')}>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t('code')} className="w-40"><Input className="font-mono" value={ren.code} onChange={(e) => setRen({ ...ren, code: e.target.value })} /></Field>
+          <Field label={t('plan')} className="min-w-48 flex-1"><Select value={ren.plan_id ?? data.plans[0]?.id ?? ''} onChange={(e) => setRen({ ...ren, plan_id: Number(e.target.value) })}>
+            {data.plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {money(p.price_htg, 'HTG', lang)}</option>)}</Select></Field>
+          <Button disabled={ren.code.trim().length < 3} onClick={renew}>{t('renew')}</Button>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{t('renew_hint')}</p>
+      </Card>}
 
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/vouchers"><Button variant="secondary">{t('vouchers')}</Button></Link>

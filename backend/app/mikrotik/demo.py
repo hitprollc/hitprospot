@@ -8,6 +8,7 @@ L'état est stocké en base (table demo_state) pour être partagé entre API et 
 from __future__ import annotations
 
 import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -137,8 +138,10 @@ class DemoDriver(RouterDriverBase):
         if "|first=" not in u["comment"]:
             first = datetime.now(timezone.utc)
             u["comment"] += "|tz=UTC|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
-            if prof.get("validity", 0):
-                exp = first + timedelta(seconds=prof["validity"])
+            m = re.search(r"\|add=(\d+)", u["comment"])
+            total = prof.get("validity", 0) + (int(m.group(1)) if m else 0)
+            if total:
+                exp = first + timedelta(seconds=total)
                 u["exp_ts"] = exp.timestamp()
                 u["comment"] += f"|xts={int(exp.timestamp())}"
         sid = f"*{self.st['seq']:X}"
@@ -304,6 +307,38 @@ class DemoDriver(RouterDriverBase):
         self.st["schedulers"][name] = {"interval": interval, "on_event": on_event}
         self._save()
         return changed
+
+    def renew_user(self, name, validity_seconds, profile, limit_uptime_seconds, limit_bytes_total, old_validity_seconds):
+        """Équivalent du script hps-renew."""
+        u = self.st["users"].get(name)
+        if not u:
+            return "absent"
+        if profile not in self.st["profiles"]:
+            raise RouterError(f"input does not match any value of profile ({profile})")
+        c = u["comment"]
+        base = c.split("|", 1)[0]
+        mac = re.search(r"\|mac=([^|]*)", c)
+        mac_part = f"|mac={mac.group(1)}" if mac else ""
+        res = ""
+        if "|expired=" in c:
+            u.update(disabled=False, comment=base + mac_part, exp_ts=None)
+            res = "reset"
+        elif (x := re.search(r"\|xts=(\d+)", c)):
+            now = int(time.time())
+            nx = max(int(x.group(1)), now) + int(validity_seconds)
+            u["comment"] = c[:x.start()] + c[x.end():] + f"|xts={nx}"
+            u["exp_ts"] = nx
+            res = f"extended={nx}"
+        else:
+            a = re.search(r"\|add=(\d+)", c)
+            add = int(old_validity_seconds) + (int(a.group(1)) if a else 0)
+            u["comment"] = (c[:a.start()] + c[a.end():] if a else c) + f"|add={add}"
+            res = "added"
+        u.update(profile=profile, limit_uptime=limit_uptime_seconds, limit_bytes=limit_bytes_total)
+        if res != "added":
+            u.update(uptime=0, bytes_in=0, bytes_out=0)
+        self._save()
+        return res
 
     def unbind_mac(self, name: str) -> None:
         import re

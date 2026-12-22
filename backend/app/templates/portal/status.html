@@ -12,5 +12,6 @@ $(if session-time-left)<div class="stat"><span data-t="time_left">Temps restant<
 $(if remain-bytes-total)<div class="stat"><span data-t="data_left">Données restantes</span><b>$(remain-bytes-total-nice)</b></div>$(endif)
 <div class="stat"><span data-t="down">Téléchargé</span><b>$(bytes-out-nice)</b></div>
 <div class="stat"><span data-t="up">Envoyé</span><b>$(bytes-in-nice)</b></div>
+{% if portal.online_payment and buy_url %}<a class="btn" href="{{ buy_url }}?renew_code=$(username)" data-t="renew">Renouveler mon code</a>{% endif %}
 <form action="$(link-logout)" name="logout" method="post"><input type="hidden" name="erase-cookie" value="on"><button class="btn alt" type="submit" data-t="logout">Se déconnecter</button></form>
 {% include "portal/_langs.html" %}</div></body></html>
