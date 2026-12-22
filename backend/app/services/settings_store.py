@@ -61,6 +61,15 @@ DEFAULTS: dict[str, Any] = {
         "daily_report": True,
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
     },
+    "backups": {
+        "enabled": True,
+        "hour": 3,  # heure d'Haïti
+        "local_retention_days": 14,
+        "s3_enabled": False,
+        "s3_retention_days": 30,
+        "include_routers": True,  # export /export de chaque MikroTik
+        "include_secret_key": True,  # HPS_SECRET_KEY dans l'archive chiffrée (restauration complète)
+    },
     "bandwidth": {
         "routers": {},  # {router_id: {down_mbps, up_mbps, headroom_pct, target, max_limit, applied_at}}
     },

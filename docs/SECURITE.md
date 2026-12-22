@@ -65,6 +65,9 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 | WhatsApp Business Cloud API | Compte Meta Business, numéro, jeton et modèle approuvé requis ; requêtes vérifiées par tests sans envoi réel |
 | Ping par lien (`/rest/ping` avec `routing-table`), test de débit (`/tool/fetch`) | Format des réponses REST RouterOS vérifié par tests unitaires, pas sur routeur |
 | File parente `hps-total`, `parent-queue` des profils, `rate-limit` complet (rafale, priorité, garanti), bascule FUP | Format RouterOS documenté, vérifié par tests sans routeur |
+| Export `/export` via `/rest/execute` (sauvegardes) | Capture de la sortie par `as-string` à confirmer sur RouterOS |
+| Image Docker avec `postgresql-client-16` (dépôt PGDG) | Construction de l'image non vérifiée dans cet environnement ; `pg_dump`/`pg_restore` testés sur PostgreSQL 16 local |
+| Stockage S3 | Compte et compartiment requis ; envoi vérifié par tests avec un client simulé |
 | Script multi-WAN (failover récursif, PCC) | Généré, jamais appliqué automatiquement ; à coller en Safe Mode et tester en débranchant un Starlink |
 
 ## 5. Protocole de validation sur MikroTik physique

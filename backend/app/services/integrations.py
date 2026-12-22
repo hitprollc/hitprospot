@@ -69,6 +69,15 @@ SCHEMA: dict[str, dict[str, F]] = {
         "template_lang": F("whatsapp_template_lang"),
         "api_version": F("whatsapp_api_version"),
     },
+    "backup": {
+        "passphrase": F("backup_passphrase", secret=True),
+        "s3_endpoint": F("backup_s3_endpoint", kind="url"),
+        "s3_region": F("backup_s3_region"),
+        "s3_bucket": F("backup_s3_bucket"),
+        "s3_prefix": F("backup_s3_prefix"),
+        "s3_access_key": F("backup_s3_access_key"),
+        "s3_secret_key": F("backup_s3_secret_key", secret=True),
+    },
     "wireguard": {
         "endpoint": F("wg_endpoint"),
         "port": F("wg_port", kind="int"),

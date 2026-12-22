@@ -23,6 +23,7 @@ import Integrations from './pages/Integrations'
 import MyShop from './pages/MyShop'
 import Wan from './pages/Wan'
 import Bandwidth from './pages/Bandwidth'
+import Backups from './pages/Backups'
 
 function Protected() {
   const { user, loading } = useAuth()
@@ -52,6 +53,7 @@ export default function App() {
                 <Route path="shop" element={<MyShop />} />
                 <Route path="wan" element={<Wan />} />
                 <Route path="bandwidth" element={<Bandwidth />} />
+                <Route path="backups" element={<Backups />} />
                 <Route path="payments" element={<Payments />} />
                 <Route path="portal" element={<Portal />} />
                 <Route path="settings" element={<Settings />} />

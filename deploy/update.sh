@@ -23,6 +23,9 @@ if grep -q '^HPS_DOMAIN=:80' .env && ! grep -q '^HPS_ALLOW_INSECURE_HTTP=' .env;
   echo "    ATTENTION : installation sans domaine, tableau de bord en HTTP clair. Configurez un domaine (docs/INSTALLATION.md)."
 fi
 
+# Module 8 : dossier des sauvegardes chiffrées, monté dans les conteneurs (utilisateur 1000)
+mkdir -p /var/backups/hitprospot && chown 1000:1000 /var/backups/hitprospot && chmod 700 /var/backups/hitprospot
+
 echo "==> Reconstruction et redémarrage"
 docker compose up -d --build
 docker image prune -f >/dev/null

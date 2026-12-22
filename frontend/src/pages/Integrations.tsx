@@ -16,6 +16,7 @@ const SECTIONS: { name: string; title: string; test?: boolean }[] = [
   { name: 'cashapp', title: 'Cash App (Square)', test: true },
   { name: 'zelle', title: 'Zelle', test: true },
   { name: 'whatsapp', title: 'WhatsApp Business (Cloud API)', test: true },
+  { name: 'backup', title: 'sec_backup', test: true },
   { name: 'wireguard', title: 'WireGuard' },
 ]
 

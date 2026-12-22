@@ -347,6 +347,13 @@ class RouterOSDriver(RouterDriverBase):
         for q in self._find("/queue/simple", name=name):
             self._req("DELETE", f"/queue/simple/{q['.id']}")
 
+    def export_config(self) -> str:
+        # RouterOS v7 : /export masque les secrets par défaut (show-sensitive non demandé)
+        out = self.execute("/export")
+        if not out:
+            raise RouterError("export vide")
+        return out
+
     def hotspot_interface(self, server: str) -> str:
         for h in self._find("/ip/hotspot", name=server):
             return h.get("interface", "")

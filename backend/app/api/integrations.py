@@ -22,6 +22,10 @@ def write_integration(name: str, values: dict = Body(...), db: Session = Depends
     if name not in integrations.SCHEMA:
         raise HTTPException(404, "Intégration inconnue")
     try:
+        if name == "backup" and values.get("passphrase"):
+            from ..services.backups import check_passphrase
+
+            check_passphrase(str(values["passphrase"]).strip())
         integrations.update(db, name, values)
     except ValueError as e:
         raise HTTPException(422, str(e))
@@ -43,6 +47,20 @@ def test_integration(name: str, db: Session = Depends(get_db), _: User = Depends
         if failed:
             return {"ok": False, "message": failed[0].error}
         return {"ok": True, "message": f"Envoyé à {len(res)} destinataire(s)"}
+    if name == "backup":
+        from ..services.backups import s3_client, s3_configured
+
+        conf = integrations.get(db, "backup")
+        if not s3_configured(conf):
+            return {"ok": False, "message": "Renseignez le compartiment, la clé d'accès et la clé secrète"}
+        key = f"{conf.get('s3_prefix') or ''}.hitprospot-test"
+        try:
+            c = s3_client(conf)
+            c.put_object(Bucket=conf["s3_bucket"], Key=key, Body=b"test")
+            c.delete_object(Bucket=conf["s3_bucket"], Key=key)
+            return {"ok": True, "message": f"Écriture et suppression réussies dans {conf['s3_bucket']}"}
+        except Exception as e:  # botocore
+            return {"ok": False, "message": f"Erreur S3 : {e}"[:500]}
     if name not in PROVIDERS or name == "demo":
         raise HTTPException(400, "Test disponible pour les fournisseurs de paiement")
     try:

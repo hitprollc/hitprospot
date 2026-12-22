@@ -505,3 +505,22 @@ class DemoState(Base):
     __tablename__ = "demo_state"
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), primary_key=True)
     state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class BackupRun(Base):
+    """Sauvegarde chiffrée (base PostgreSQL + configurations MikroTik), locale et/ou S3."""
+
+    __tablename__ = "backup_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(10), default="auto")  # auto | manual
+    status: Mapped[str] = mapped_column(String(10), default="running")  # running | ok | partial | failed
+    filename: Mapped[str] = mapped_column(String(120), default="")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    local_path: Mapped[str] = mapped_column(String(255), default="")  # "" = supprimé (rétention)
+    s3_key: Mapped[str] = mapped_column(String(255), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # routeurs exportés, révision, tailles
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

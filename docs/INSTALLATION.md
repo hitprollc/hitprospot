@@ -234,9 +234,31 @@ Copiez régulièrement `/var/backups/hitprospot` hors du VPS (ordinateur, stocka
 
 ### Sauvegarde et restauration
 
-Conservez séparément, avec des permissions restrictives et un chiffrement adapté : les dumps PostgreSQL, `.env` (notamment `HPS_SECRET_KEY`), `/etc/wireguard/wg0.conf` et `/etc/hitprospot/wg/`. La sauvegarde automatique actuelle couvre uniquement PostgreSQL ; sans la clé de chiffrement d'origine, les identifiants chiffrés ne pourront pas être relus. Ne publiez ni fichiers de configuration réels, ni clés, ni scripts de provisionnement, ni dumps dans GitHub.
+Depuis le module 8, le menu **Sauvegardes** produit chaque jour une archive chiffrée `.hpsb`
+(base + configurations MikroTik + clé `HPS_SECRET_KEY`), sur le serveur et sur S3 : voir
+[UTILISATION.md, section 8](UTILISATION.md#8-sauvegardes-chiffrées). Le dump PostgreSQL en clair
+(cron `hps-backup`, 03:30) est conservé pour compatibilité. Conservez en plus, hors du serveur :
+la phrase secrète des sauvegardes, `.env`, `/etc/wireguard/wg0.conf` et `/etc/hitprospot/wg/`. Ne publiez ni fichiers de configuration réels, ni clés, ni scripts de provisionnement, ni dumps dans GitHub.
 
-Une restauration écrase les données courantes. Testez d'abord sur une instance séparée, effectuez une nouvelle sauvegarde et arrêtez les services qui écrivent dans la base avant de restaurer :
+Une restauration écrase les données courantes. Testez d'abord sur une instance séparée, effectuez une nouvelle sauvegarde et arrêtez les services qui écrivent dans la base avant de restaurer.
+
+Archive chiffrée `.hpsb` (recommandé) :
+
+```bash
+cd /opt/hitprospot
+sudo cp hitprospot-AAAAMMJJ-HHMMSS-N.hpsb /var/backups/hitprospot/
+sudo docker compose stop api worker
+sudo docker compose run --rm -e HPS_RUN_MIGRATIONS=0 api python -m app.cli restore /backups/hitprospot-AAAAMMJJ-HHMMSS-N.hpsb
+sudo docker compose up -d
+```
+
+La commande demande la phrase secrète, vérifie l'empreinte de chaque fichier, refuse une archive
+créée par une version plus récente, puis demande de taper `RESTAURER`. Si la clé
+`HPS_SECRET_KEY` du serveur diffère de celle de l'archive (nouveau serveur), récupérez-la avec
+`python -m app.cli extract <archive> /tmp/hps-restore` et remplacez-la dans `.env` avant de
+redémarrer. Le même dossier reçoit l'export `/export` de chaque MikroTik (`.rsc`).
+
+Ancien dump PostgreSQL en clair :
 
 ```bash
 cd /opt/hitprospot

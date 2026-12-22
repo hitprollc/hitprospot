@@ -238,3 +238,37 @@ débit ↓/↑ de chaque client, part du total, charge du lien. Un client est si
 consommateur* s'il utilise plus du double de sa part équitable alors que le lien est chargé à
 70 % ou plus. Les mesures anti-abus de niveau routeur (limite de connexions par client, détection
 du partage par TTL) sont dans le script de protection (*Routeurs* > *Sécurité*).
+
+## 8. Sauvegardes chiffrées
+
+Réglage initial (*Intégrations* > *Sauvegardes*) : saisissez une **phrase secrète** de 12
+caractères ou plus et notez-la hors du serveur (gestionnaire de mots de passe, papier en lieu
+sûr). Elle n'est jamais réaffichée ; sans elle, aucune archive n'est relisible.
+
+Chaque sauvegarde (*Sauvegardes* > **Sauvegarder maintenant**, ou automatiquement chaque jour à
+l'heure choisie) produit un fichier `hitprospot-AAAAMMJJ-HHMMSS-N.hpsb` contenant :
+
+| Élément | Détail |
+|---|---|
+| Base de données | `pg_dump` complet (format personnalisé PostgreSQL) |
+| Configurations MikroTik | `/export` de chaque routeur actif (mots de passe exclus par RouterOS) ; un routeur injoignable rend la sauvegarde « Partielle » sans la bloquer |
+| Clé `HPS_SECRET_KEY` | Option ; nécessaire pour relire les mots de passe des routeurs et clés de paiement sur un nouveau serveur |
+| Manifeste | Date, révision de la base, empreinte SHA-256 de chaque fichier |
+
+Chiffrement : AES-256-GCM, clé dérivée de la phrase secrète (scrypt). Toute modification du
+fichier ou mauvaise phrase est détectée.
+
+Emplacements : `/var/backups/hitprospot` sur le serveur (droits 600) et, si activé, un stockage
+S3 (AWS, Backblaze B2, Wasabi, Scaleway, MinIO…). Bouton **Tester** dans *Intégrations* : écrit puis
+supprime un petit fichier dans le compartiment. Utilisez une clé S3 limitée à ce compartiment.
+
+Rétention : les archives plus anciennes que N jours sont supprimées (séparément sur le serveur et
+sur S3) ; la plus récente réussie est toujours conservée.
+
+**Vérifier** déchiffre une archive et contrôle toutes les empreintes sans rien restaurer.
+**Télécharger** récupère le fichier chiffré. **Supprimer** exige votre mot de passe.
+
+Restauration : en ligne de commande sur le serveur, services arrêtés (voir
+[INSTALLATION.md](INSTALLATION.md#sauvegarde-et-restauration)). Ce choix est volontaire : une
+restauration remplace toutes les données et ne doit pas être déclenchable par un clic ou un compte
+administrateur compromis.

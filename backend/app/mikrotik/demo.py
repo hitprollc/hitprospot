@@ -443,6 +443,12 @@ class DemoDriver(RouterDriverBase):
     def hotspot_interface(self, server: str) -> str:
         return "bridge-hotspot"
 
+    def export_config(self) -> str:
+        lines = ["# ROUTEUR SIMULÉ (mode démonstration) : export fictif", "/ip hotspot user profile"]
+        lines += [f'add name={n} rate-limit="{p["rate_limit"]}" shared-users={p["shared_users"]}' for n, p in self.st["profiles"].items()]
+        lines += ["/system script"] + [f"add name={n}" for n in self.st["scripts"]]
+        return "\n".join(lines) + "\n"
+
     def hotspot_log(self) -> list[dict]:
         return list(self.st["log"][-200:])
 

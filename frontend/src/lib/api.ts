@@ -70,3 +70,16 @@ export async function openPdf(path: string, filename: string) {
   }
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
+
+/** Télécharge un fichier binaire protégé (jeton), ex. une sauvegarde chiffrée. */
+export async function downloadBinary(path: string, filename: string) {
+  const token = getToken()
+  const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || `HTTP ${res.status}`)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

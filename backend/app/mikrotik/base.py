@@ -181,6 +181,10 @@ class RouterDriverBase(ABC):
     def hotspot_interface(self, server: str) -> str:
         return ""
 
+    def export_config(self) -> str:
+        """Configuration texte du routeur (/export, sans mots de passe)."""
+        raise RouterError("export de configuration non disponible")
+
     def close(self) -> None:  # pragma: no cover
         pass
 

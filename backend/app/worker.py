@@ -5,6 +5,7 @@ import time
 
 from .config import get_settings
 from .db import SessionLocal
+from .services.backups import maybe_run_scheduled
 from .services.notify import check_alerts
 from .services.payments import check_pending, reconcile
 from .services.sync import sync_all
@@ -39,6 +40,13 @@ def main() -> None:
             rec = reconcile(db)
             if rec["recovered"] or rec["errors"]:
                 log.warning("réconciliation des paiements : %s", rec)
+            try:
+                run = maybe_run_scheduled(db)
+                if run:
+                    log.info("sauvegarde automatique : %s %s", run.status, run.error)
+            except Exception:
+                db.rollback()
+                log.exception("sauvegarde automatique")
             try:
                 check_alerts(db)
             except Exception:  # une alerte ne doit jamais bloquer la synchro

@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     zelle_instructions: str = ""
 
     # Notifications WhatsApp (API officielle WhatsApp Business Cloud de Meta)
+    # Sauvegardes (module 8)
+    backup_dir: str = "/var/backups/hitprospot"
+    backup_passphrase: str = ""  # phrase secrète de chiffrement des archives (à conserver hors du serveur)
+    backup_s3_endpoint: str = ""  # vide = AWS ; sinon Backblaze B2, Wasabi, Scaleway, MinIO...
+    backup_s3_region: str = ""
+    backup_s3_bucket: str = ""
+    backup_s3_prefix: str = "hitprospot/"
+    backup_s3_access_key: str = ""
+    backup_s3_secret_key: str = ""
     whatsapp_api_version: str = "v25.0"
     whatsapp_phone_number_id: str = ""
     whatsapp_access_token: str = ""

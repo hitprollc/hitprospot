@@ -80,6 +80,7 @@ sed -i -e "s|^HPS_WG_SERVER_PUBLIC_KEY=.*|HPS_WG_SERVER_PUBLIC_KEY=$WG_PUB|" .en
 grep -q '^HPS_WG_ENDPOINT=.\+' .env || sed -i "s|^HPS_WG_ENDPOINT=.*|HPS_WG_ENDPOINT=$PUBLIC_IP|" .env
 
 mkdir -p /etc/hitprospot/wg && chown 1000:1000 /etc/hitprospot/wg && chmod 700 /etc/hitprospot/wg
+mkdir -p /var/backups/hitprospot && chown 1000:1000 /var/backups/hitprospot && chmod 700 /var/backups/hitprospot
 install -m 755 deploy/hps-wg-sync.sh /usr/local/bin/hps-wg-sync
 install -m 644 deploy/hps-wg-sync.path deploy/hps-wg-sync.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now hps-wg-sync.path >/dev/null
