@@ -7,6 +7,7 @@ import { Button, Card, Field, Input, PageHeader, Select } from '../components/ui
 import { useToast } from '../lib/toast'
 import TicketSettings from '../components/TicketSettings'
 import NotificationSettings from '../components/NotificationSettings'
+import TwoFactor from '../components/TwoFactor'
 
 export default function Settings() {
   const { t } = useI18n()
@@ -66,6 +67,7 @@ export default function Settings() {
             <Button onClick={changePw} disabled={pw.new_password.length < 8}>{t('save')}</Button>
           </div>
         </Card>
+        <TwoFactor />
       </div>
     </>
   )

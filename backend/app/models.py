@@ -83,6 +83,11 @@ class User(TimestampMixin, Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Incrémenté à chaque changement de mot de passe / rôle : invalide les anciens jetons
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Double authentification TOTP (secret chiffré ; codes de secours hachés, usage unique)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    totp_secret: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    totp_recovery: Mapped[str] = mapped_column(Text, default="", server_default="")
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     reseller: Mapped[Reseller | None] = relationship(foreign_keys=[reseller_id])
 

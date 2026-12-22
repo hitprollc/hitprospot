@@ -294,3 +294,23 @@ Dans le tableau de bord, un bandeau *Mode local* rappelle l'IP du mini-PC sur la
 Chaque routeur indique son *Accès* : *Réseau local* (adresse IPv4 privée du MikroTik obligatoire,
 les adresses publiques sont refusées) ou *Tunnel WireGuard* (mode cloud). Le script de
 provisionnement s'adapte automatiquement à l'accès choisi.
+
+## 10. Double authentification (2FA)
+
+Chaque compte (administrateur, opérateur, revendeur) peut activer un deuxième facteur dans
+**Paramètres → Double authentification** :
+
+1. saisir son mot de passe puis *Configurer* ;
+2. scanner le QR code avec une application TOTP (Google Authenticator, Microsoft Authenticator,
+   Aegis, 2FAS, 1Password…) et saisir le code à 6 chiffres ;
+3. **noter les 10 codes de secours** (usage unique, affichés une seule fois).
+
+À la connexion, après le mot de passe, le code de l'application est demandé (ou un code de secours).
+Les autres sessions ouvertes sont déconnectées à l'activation. Protections : un code déjà utilisé
+est refusé (rejeu), tolérance ±30 s d'horloge, erreurs comptées dans le verrouillage du compte,
+secret chiffré en base, codes de secours hachés.
+
+Téléphone perdu : utiliser un code de secours ; sinon un administrateur clique *Retirer la 2FA*
+dans **Utilisateurs**, ou sur le serveur : `docker compose exec api python -m app.cli reset-2fa email`.
+Recommandé : activer la 2FA sur tous les comptes administrateur.
+

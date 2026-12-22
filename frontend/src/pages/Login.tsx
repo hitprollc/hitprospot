@@ -5,16 +5,24 @@ import { useI18n, type Lang } from '../lib/i18nContext'
 import { Button, Field, Input } from '../components/ui'
 
 export default function Login() {
-  const { user, login } = useAuth()
+  const { user, login, loginMfa } = useAuth()
   const { t, lang, setLang } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [mfa, setMfa] = useState<string | null>(null)
+  const [code, setCode] = useState('')
   if (user) return <Navigate to="/" replace />
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('')
-    try { await login(email, password) } catch (e: any) { setErr(e.message) }
+    try {
+      if (mfa !== null) await loginMfa(mfa, code)
+      else { const tok = await login(email, password); if (tok !== null) { setMfa(tok); setPassword('') } }
+    } catch (e: any) {
+      setErr(e.message)
+      if (mfa !== null && /expir/i.test(e.message)) { setMfa(null); setCode('') }
+    }
     setBusy(false)
   }
   return (
@@ -35,8 +43,14 @@ export default function Login() {
           <div className="mb-8 flex items-center gap-3 lg:hidden"><img src="/favicon.svg" className="h-10 w-10" alt="" /><span className="text-lg font-bold">HitProSpot</span></div>
           <h2 className="text-2xl font-bold">{t('login')}</h2>
           {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</div>}
-          <Field label={t('email')}><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Field>
-          <Field label={t('password')}><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+          {mfa === null ? <>
+            <Field label={t('email')}><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Field>
+            <Field label={t('password')}><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+          </> : <>
+            <p className="text-sm text-slate-500">{t('mfa_login_help')}</p>
+            <Field label={t('mfa_code')}><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus maxLength={11} /></Field>
+            <button type="button" className="text-xs text-slate-400" onClick={() => { setMfa(null); setCode(''); setErr('') }}>← {t('email')}</button>
+          </>}
           <Button className="w-full" loading={busy}>{t('login')}</Button>
           <div className="flex justify-center gap-2 pt-4 text-xs">
             {(['fr', 'ht', 'en'] as Lang[]).map((l) => (

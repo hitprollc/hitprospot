@@ -22,9 +22,12 @@ class LoginIn(BaseModel):
 
 
 class TokenOut(BaseModel):
-    access_token: str
+    access_token: str = ""
     token_type: str = "bearer"
-    user: UserOut
+    user: UserOut | None = None
+    # 2FA active : pas encore de jeton d'accès, il faut confirmer avec /api/auth/login/2fa
+    mfa_required: bool = False
+    mfa_token: str = ""
 
 
 class UserOut(ORM):
@@ -36,6 +39,7 @@ class UserOut(ORM):
     is_active: bool
     reseller_id: int | None
     last_login_at: datetime | None
+    totp_enabled: bool = False
 
 
 class UserIn(BaseModel):

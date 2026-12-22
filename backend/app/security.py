@@ -36,7 +36,27 @@ def create_access_token(user_id: int, role: str, token_version: int = 0) -> str:
 
 
 def decode_access_token(token: str) -> dict:
-    return jwt.decode(token, get_settings().secret_key, algorithms=[ALGO])
+    payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGO])
+    if payload.get("typ"):
+        raise jwt.InvalidTokenError("jeton intermédiaire")  # le jeton 2FA n'ouvre pas l'API
+    return payload
+
+
+MFA_MINUTES = 5
+
+
+def create_mfa_token(user_id: int, token_version: int = 0) -> str:
+    """Jeton court émis après le mot de passe, échangé contre un jeton d'accès avec le code 2FA."""
+    now = datetime.now(timezone.utc)
+    return jwt.encode({"sub": str(user_id), "typ": "mfa", "tv": token_version, "iat": now,
+                       "exp": now + timedelta(minutes=MFA_MINUTES)}, get_settings().secret_key, algorithm=ALGO)
+
+
+def decode_mfa_token(token: str) -> dict:
+    payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGO])
+    if payload.get("typ") != "mfa":
+        raise jwt.InvalidTokenError("pas un jeton 2FA")
+    return payload
 
 
 def _fernet() -> Fernet:

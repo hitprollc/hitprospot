@@ -141,7 +141,7 @@ def sender_configured(cfg: dict) -> bool:
 
 def code_message(code: str, plan_name: str, renewed: bool = False, expires: str = "") -> str:
     if renewed:
-        return f"Votre code Wi-Fi {code} est renouvelé ({plan_name}){' jusqu au ' + expires if expires else ''}. Mèsi !"
+        return f"Votre code Wi-Fi {code} est renouvelé ({plan_name}){' jusqu’au ' + expires if expires else ''}. Mèsi !"
     return f"Votre code Wi-Fi : {code} ({plan_name}). Connectez-vous au Wi-Fi puis saisissez ce code. Mèsi !"
 
 
