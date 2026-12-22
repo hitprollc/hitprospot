@@ -40,7 +40,7 @@ def allocate_ip(db: Session) -> str:
 
 def render_peers(db: Session) -> str:
     lines = ["# Généré par HitProSpot - ne pas modifier à la main\n"]
-    for r in db.execute(select(Router).where(Router.wg_public_key != "", Router.wg_ip.is_not(None))).scalars():
+    for r in db.execute(select(Router).where(Router.wg_public_key != "", Router.wg_ip.is_not(None), Router.access == "wireguard")).scalars():
         lines.append(f"[Peer]\n# {r.name} (id {r.id})\nPublicKey = {r.wg_public_key}\nAllowedIPs = {r.wg_ip}/32\n")
     return "\n".join(lines)
 

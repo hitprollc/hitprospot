@@ -12,6 +12,8 @@ gérer, vendre et superviser (et sert de filet de sécurité lors de la synchro)
 """
 from __future__ import annotations
 
+import re
+
 from .base import format_ros_duration
 
 
@@ -273,6 +275,55 @@ def provisioning_script(
 """
 
 
+def provisioning_script_lan(
+    *,
+    router_name: str,
+    server_ip: str,
+    api_username: str,
+    api_password: str,
+    timezone: str,
+) -> str:
+    """Mode local (sans VPS) : l'API REST n'est ouverte qu'au mini-PC HitProSpot du réseau local."""
+    return f"""# ==========================================================
+# HitProSpot (mode local) - provisionnement du routeur "{router_name}"
+# RouterOS v7 requis. A coller dans Winbox > New Terminal.
+# Ce script : utilisateur API dedie, API REST (www-ssl) limitee a l'IP
+# du mini-PC HitProSpot ({server_ip}), heure NTP. Aucun tunnel WireGuard.
+# Le mini-PC doit etre sur le reseau d'administration, PAS sur le hotspot.
+# ==========================================================
+:log info "HitProSpot: provisionnement (mode local)..."
+
+# --- Heure (indispensable pour l'expiration des codes) ---
+/system clock set time-zone-autodetect=no time-zone-name={timezone}
+/system ntp client set enabled=yes servers=time.cloudflare.com,pool.ntp.org
+
+# --- Utilisateur API dedie, accepte uniquement depuis le mini-PC ---
+:if ([:len [/user group find name=hitprospot]] = 0) do={{
+  /user group add name=hitprospot policy=read,write,policy,test,api,rest-api,sensitive,ftp comment="HitProSpot"
+}}
+:if ([:len [/user find name={api_username}]] = 0) do={{
+  /user add name={api_username} group=hitprospot password="{api_password}" address={server_ip}/32 comment="HitProSpot API"
+}} else={{
+  /user set [find name={api_username}] group=hitprospot password="{api_password}" address={server_ip}/32
+}}
+
+# --- API REST en HTTPS, accessible seulement depuis le mini-PC ---
+:if ([:len [/certificate find name=hps-api]] = 0) do={{
+  /certificate add name=hps-api common-name=hps-api days-valid=3650 key-usage=digital-signature,key-encipherment,tls-server
+  /certificate sign hps-api
+  :delay 10s
+}}
+/ip service set www-ssl certificate=hps-api disabled=no port=443 address={server_ip}/32
+
+# --- Pare-feu : autoriser l'API depuis le mini-PC ---
+/ip firewall filter remove [find comment="HitProSpot API"]
+/ip firewall filter add chain=input src-address={server_ip} protocol=tcp dst-port=443 action=accept comment="HitProSpot API" place-before=0
+
+:log info "HitProSpot: provisionnement termine (mode local)"
+:put "HitProSpot: termine. Testez la connexion depuis Routeurs > Tester."
+"""
+
+
 def hotspot_setup_script(
     *,
     lan_interface: str,
@@ -287,6 +338,12 @@ def hotspot_setup_script(
     """Création du hotspot sur l'interface reliée au point d'accès (ex : ether2 -> TP-Link EAP225)."""
     prefix = network_cidr.split("/")[1]
     network = network_cidr.split("/")[0]
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", walled_garden_host):  # mode local : serveur joint par son IP
+        walled = (f'/ip hotspot walled-garden ip add dst-address={walled_garden_host} protocol=tcp dst-port=80,443 '
+                  f'action=accept comment="HitProSpot portail (mode local)"')
+    else:
+        walled = f'/ip hotspot walled-garden add dst-host={walled_garden_host} comment="HitProSpot portail / paiement"'
+
     return f"""# ==========================================================
 # HitProSpot - creation du hotspot "{server_name}"
 # Interface clients : {lan_interface} (ex : port relie au TP-Link EAP225)
@@ -302,7 +359,7 @@ def hotspot_setup_script(
 
 /ip hotspot profile add name=hps-profile hotspot-address={gateway_ip} dns-name={dns_name} html-directory=hotspot login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=1d
 /ip hotspot add name={server_name} interface={lan_interface} address-pool=hps-pool profile=hps-profile addresses-per-mac=2 disabled=no
-/ip hotspot walled-garden add dst-host={walled_garden_host} comment="HitProSpot portail / paiement"
+{walled}
 /ip hotspot walled-garden add dst-host=*moncashbutton.digicelgroup.com comment="MonCash"
 # Paiements en ligne accessibles avant connexion (Stripe, PayPal, Cash App / Square)
 :foreach h in={{"*.stripe.com";"*.stripe.network";"*.paypal.com";"*.paypalobjects.com";"*.squareup.com";"*.squarecdn.com";"square.link";"*.cash.app"}} do={{

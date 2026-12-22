@@ -8,15 +8,20 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 
 | Module | Détail |
 |---|---|
-| Routeurs | Multi-MikroTik (RouterOS v7, API REST) reliés au VPS par **WireGuard** ; test, synchro, état en direct (CPU, version, clients) |
+| Routeurs | Multi-MikroTik (RouterOS v7, API REST) reliés au VPS par **WireGuard**, ou en **mode local** sur un mini-PC sans VPS ; test, synchro, état en direct (CPU, version, clients) |
 | Sites | Points de distribution regroupant un ou plusieurs routeurs |
-| Forfaits | Durée de validité, temps cumulé, quota de données, vitesse montante / descendante, nombre d'appareils par code, prix **HTG et USD** |
+| Forfaits | Durée de validité, temps cumulé, quota de données, vitesse montante / descendante, rafale, priorité, débit garanti, usage raisonnable (FUP), nombre d'appareils par code, prix **HTG et USD** |
 | Vouchers | Génération à l'unité ou en masse (jusqu'à 2 000 par lot), préfixe, longueur, jeu de caractères, export CSV, désactivation, suppression, renvoi automatique si le routeur était hors ligne |
 | Expiration | **Contrôlée par le MikroTik lui-même** (script on-login + scheduler) : les clients sont coupés même si le VPS est indisponible |
 | Clients connectés | Liste temps réel sur tous les routeurs, déconnexion en un clic |
-| Tickets | Impression A4 de tickets avec **QR code de connexion automatique** |
+| Renouvellement | Prolongation d'un code sans le changer (manuel, revendeur ou paiement en ligne), appliquée par script sur le MikroTik |
+| Tickets | **PDF** A4 et imprimante thermique 58/80 mm, **QR code de connexion automatique**, logo, instructions FR/HT/EN |
 | Ventes | Vente enregistrée à la 1re connexion (ou au paiement en ligne), filtres, totaux HTG / USD |
-| Revendeurs | Stock de codes, commission %, solde dû, encaissements ; comptes revendeurs à accès limité |
+| Revendeurs | Portefeuille prépayé ou postpayé, commission par forfait, permissions, historique des transactions, espace revendeur (vente, génération, renouvellement) |
+| Starlink / multi-WAN | Débit, latence, perte, disponibilité, coupures et consommation par lien, tests de débit, script de secours automatique / répartition (PCC) |
+| Bande passante | File de répartition équitable sur la capacité réelle, consommation par client en temps réel, gros consommateurs |
+| Notifications | WhatsApp Business Cloud API (officielle) : routeur coupé / rétabli, saturation, rapport journalier |
+| Sauvegardes | Quotidiennes, chiffrées AES-256 (base + configurations MikroTik), locales et S3, rétention, vérification, restauration en ligne de commande |
 | Portail captif | Pages login / status / logout générées et installées sur le routeur, FR / EN / Kreyòl, couleurs, logo, liste des forfaits, achat en ligne |
 | Paiements | MonCash, Stripe, PayPal, Cash App (Square) automatiques ; Zelle avec validation manuelle ; NatCash (point d'intégration prêt) ; tous configurables dans le menu Intégrations |
 | Sécurité | JWT, mots de passe bcrypt, secrets chiffrés (Fernet), anti-force brute, rôles admin / opérateur / revendeur, journal d'audit, API routeur accessible uniquement via le tunnel |
@@ -25,6 +30,8 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 
 ## Démarrage rapide
 
+- **Sans VPS (mini-PC sur le réseau du MikroTik)** : `sudo bash deploy/install.sh --local`, voir [docs/INSTALLATION.md](docs/INSTALLATION.md#mode-local--mini-pc-sans-vps)
+- **Utilisation des modules** : [docs/UTILISATION.md](docs/UTILISATION.md)
 - **Production (VPS Ubuntu)** : [docs/INSTALLATION.md](docs/INSTALLATION.md) — clonage HTTPS depuis GitHub, puis `sudo bash deploy/install.sh` ; mises à jour : `sudo bash deploy/update.sh`. Si le dépôt est privé, le guide décrit aussi l'authentification en lecture seule
 - **Configurer le MikroTik hAP ax² + EAP225** : [docs/MIKROTIK.md](docs/MIKROTIK.md)
 - **Architecture et base de données** : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

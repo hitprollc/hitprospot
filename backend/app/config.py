@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-please-change-me-please-32b"
     database_url: str = "postgresql+psycopg://hitprospot:hitprospot@db:5432/hitprospot"
     public_url: str = "http://localhost:8080"  # URL publique du VPS (https://hotspot.exemple.com)
+    # Mode de déploiement (module 9) : cloud = VPS + tunnels WireGuard ; local = mini-PC sur le
+    # réseau du MikroTik, sans VPS ni WireGuard
+    deploy_mode: str = "cloud"
+    local_server_ip: str = ""  # mode local : IP LAN du mini-PC (vue par le MikroTik)
     cors_origins: str = ""  # liste séparée par des virgules, vide = même origine
 
     access_token_minutes: int = 60 * 12

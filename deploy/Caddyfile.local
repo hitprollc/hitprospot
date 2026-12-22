@@ -1,0 +1,30 @@
+# Mode local (mini-PC sur le réseau du MikroTik, sans VPS) - HPS_DOMAIN = IP locale du mini-PC.
+# * Administration en HTTPS avec l'autorité interne de Caddy (le navigateur demande d'accepter
+#   le certificat la première fois).
+# * Pages des clients du hotspot (portail, achat, statut) en HTTP sur le réseau local : les
+#   téléphones n'ont pas à accepter de certificat. Toute autre adresse est redirigée vers HTTPS.
+{
+	default_sni {$HPS_DOMAIN}
+	auto_https disable_redirects
+}
+
+https://{$HPS_DOMAIN} {
+	tls internal
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy api:8000
+}
+
+http://{$HPS_DOMAIN} {
+	@clients path /portal/* /buy /buy/* /api/public/* /api/health
+	handle @clients {
+		reverse_proxy api:8000
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}

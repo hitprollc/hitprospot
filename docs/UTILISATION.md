@@ -272,3 +272,11 @@ Restauration : en ligne de commande sur le serveur, services arrêtés (voir
 [INSTALLATION.md](INSTALLATION.md#sauvegarde-et-restauration)). Ce choix est volontaire : une
 restauration remplace toutes les données et ne doit pas être déclenchable par un clic ou un compte
 administrateur compromis.
+
+## 9. Mode local (sans VPS)
+
+Installation, schéma de branchement et limites : [INSTALLATION.md, Mode local](INSTALLATION.md#mode-local--mini-pc-sans-vps).
+Dans le tableau de bord, un bandeau *Mode local* rappelle l'IP du mini-PC sur la page *Routeurs*.
+Chaque routeur indique son *Accès* : *Réseau local* (adresse IPv4 privée du MikroTik obligatoire,
+les adresses publiques sont refusées) ou *Tunnel WireGuard* (mode cloud). Le script de
+provisionnement s'adapte automatiquement à l'accès choisi.

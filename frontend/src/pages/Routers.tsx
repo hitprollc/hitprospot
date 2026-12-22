@@ -8,7 +8,7 @@ import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
 import { useAuth } from '../lib/authContext'
 
-const EMPTY = { name: '', site_id: null as number | null, driver: 'routeros', host: '', port: 443, use_tls: true, api_username: 'hitprospot', api_password: '', hotspot_server: 'hps-hotspot', hotspot_dns_name: 'wifi.hitprospot.local', timezone: 'America/Port-au-Prince', is_enabled: true, portal: {} }
+const EMPTY = { name: '', site_id: null as number | null, driver: 'routeros', access: null as string | null, host: '', port: 443, use_tls: true, api_username: 'hitprospot', api_password: '', hotspot_server: 'hps-hotspot', hotspot_dns_name: 'wifi.hitprospot.local', timezone: 'America/Port-au-Prince', is_enabled: true, portal: {} }
 
 export default function Routers() {
   const { t, lang } = useI18n()
@@ -60,7 +60,8 @@ export default function Routers() {
   return (
     <>
       <PageHeader title={t('routers')} actions={isAdmin && <Button onClick={() => setForm({ ...EMPTY })}><Icon name="plus" className="h-4 w-4" />{t('add')}</Button>} />
-      {settings && !settings.system.wg_configured && <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('wg_missing')}</div>}
+      {settings?.system.deploy_mode === 'local' && <div className="mb-4 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">{t('local_mode_banner')} {settings.system.local_server_ip && <code className="rounded bg-white/60 px-1.5 dark:bg-black/20">{settings.system.local_server_ip}</code>}</div>}
+      {settings && settings.system.deploy_mode !== 'local' && !settings.system.wg_configured && <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('wg_missing')}</div>}
       <div className="grid gap-4 lg:grid-cols-2">
         {routers?.map((r) => (
           <Card key={r.id}>
@@ -76,7 +77,7 @@ export default function Routers() {
               <div><div className="text-xs text-slate-500">{t('cpu')}</div><div className="font-semibold">{r.stats?.cpu_load != null ? `${r.stats.cpu_load}%` : '—'}</div></div>
               <div><div className="text-xs text-slate-500">{t('version')}</div><div className="truncate font-semibold">{r.stats?.version || '—'}</div></div>
               <div><div className="text-xs text-slate-500">{t('uptime')}</div><div className="font-semibold">{duration(r.stats?.uptime_seconds || 0)}</div></div>
-              <div><div className="text-xs text-slate-500">{t('wg_ip')}</div><div className="font-semibold">{r.wg_ip || '—'}</div></div>
+              <div><div className="text-xs text-slate-500">{r.access === 'lan' ? t('access') : t('wg_ip')}</div><div className="font-semibold">{r.access === 'lan' ? t('access_lan') : r.wg_ip || '—'}</div></div>
               <div><div className="text-xs text-slate-500">{t('last_seen')}</div><div className="font-semibold">{dateTime(r.last_seen_at, lang)}</div></div>
             </div>
             {r.driver === 'routeros' && <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><span>🔐 {t('tls_cert')} :</span>
@@ -89,7 +90,7 @@ export default function Routers() {
               <Button size="sm" variant="secondary" loading={busy === `${r.id}-sync-plans`} onClick={() => act(r.id, 'sync-plans', t('sync_plans'))}>{t('sync_plans')}</Button>
               <Button size="sm" variant="secondary" loading={busy === `${r.id}-push-portal`} onClick={() => act(r.id, 'push-portal', t('push_portal'))}>{t('push_portal')}</Button>
               {isAdmin && r.driver === 'routeros' && <>
-                <Button size="sm" variant="secondary" onClick={() => download(`/api/routers/${r.id}/provisioning.rsc`, `hitprospot-${r.id}-wireguard.rsc`).catch((e) => toast(e.message, 'err'))}>{t('provisioning')}</Button>
+                <Button size="sm" variant="secondary" onClick={() => download(`/api/routers/${r.id}/provisioning.rsc`, `hitprospot-${r.id}-${r.access === 'lan' ? 'local' : 'wireguard'}.rsc`).catch((e) => toast(e.message, 'err'))}>{t('provisioning')}</Button>
                 <Button size="sm" variant="secondary" onClick={() => setSec({ router: r, checks: null, opts: { lan_interface: 'ether2', isolate: true, block_management: true, block_ipv6: true, disable_fasttrack: true, ttl_detect: true, ttl_enforce: false, conn_limit: 300, mgmt_networks: '' } })}>{t('security')}</Button>
                 <Button size="sm" variant="secondary" onClick={() => setHs({ router: r, lan_interface: 'ether2', wan_interface: 'ether1', network_cidr: '10.10.0.0/22', gateway_ip: '10.10.0.1', pool_range: '10.10.0.10-10.10.3.250' })}>{t('hotspot_script')}</Button>
               </>}
@@ -104,7 +105,7 @@ export default function Routers() {
         <Card title={t('setup_steps')} className="mt-6">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
             <li>{lang === 'en' ? 'Update the hAP ax² to the latest RouterOS v7 (System > Packages > Check for updates).' : lang === 'ht' ? 'Mete hAP ax² la ajou ak dènye RouterOS v7 (System > Packages > Check for updates).' : 'Mettez le hAP ax² à jour en RouterOS v7 récent (System > Packages > Check for updates).'}</li>
-            <li>{lang === 'en' ? 'Download the provisioning script and paste it in Winbox > New Terminal: it creates the WireGuard tunnel to the VPS and the API user.' : lang === 'ht' ? 'Telechaje script konfigirasyon an epi kole l nan Winbox > New Terminal : li kreye tinèl WireGuard la ak itilizatè API a.' : 'Téléchargez le script de provisionnement et collez-le dans Winbox > New Terminal : il crée le tunnel WireGuard vers le VPS et l’utilisateur API.'}</li>
+            <li>{settings?.system.deploy_mode === 'local' ? t('setup_step_local') : lang === 'en' ? 'Download the provisioning script and paste it in Winbox > New Terminal: it creates the WireGuard tunnel to the VPS and the API user.' : lang === 'ht' ? 'Telechaje script konfigirasyon an epi kole l nan Winbox > New Terminal : li kreye tinèl WireGuard la ak itilizatè API a.' : 'Téléchargez le script de provisionnement et collez-le dans Winbox > New Terminal : il crée le tunnel WireGuard vers le VPS et l’utilisateur API.'}</li>
             <li>{lang === 'en' ? 'Generate the hotspot script for the port connected to the TP-Link EAP225, then paste it.' : lang === 'ht' ? 'Jenere script hotspot la pou pò ki konekte ak TP-Link EAP225 la, epi kole l.' : 'Générez le script hotspot pour le port relié au TP-Link EAP225, puis collez-le.'}</li>
             <li>{lang === 'en' ? 'Click Test, then Push plans and Install portal.' : lang === 'ht' ? 'Klike Teste, apre sa Voye fòfè yo ak Enstale pòtay la.' : 'Cliquez sur Tester, puis Envoyer les forfaits et Installer le portail.'}</li>
           </ol>
@@ -120,7 +121,9 @@ export default function Routers() {
             <Field label={t('driver')}><Select disabled={!!form.id} value={form.driver} onChange={(e) => setForm({ ...form, driver: e.target.value })}>
               <option value="routeros">{t('driver_routeros')}</option><option value="demo">{t('driver_demo')}</option></Select></Field>
             {form.driver === 'routeros' && <>
-              <Field label={t('host')} hint={t('host_hint')}><Input value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} placeholder={form.wg_ip || '10.66.0.x'} /></Field>
+              <Field label={t('access')} className="sm:col-span-2"><Select value={form.access ?? (settings?.system.deploy_mode === 'local' ? 'lan' : 'wireguard')} onChange={(e) => setForm({ ...form, access: e.target.value })}>
+                <option value="wireguard">{t('access_wireguard')}</option><option value="lan">{t('access_lan')}</option></Select></Field>
+              <Field label={t('host')} hint={(form.access ?? (settings?.system.deploy_mode === 'local' ? 'lan' : 'wireguard')) === 'lan' ? t('host_hint_lan') : t('host_hint')}><Input value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} placeholder={(form.access ?? (settings?.system.deploy_mode === 'local' ? 'lan' : 'wireguard')) === 'lan' ? '192.168.88.1' : form.wg_ip || '10.66.0.x'} /></Field>
               <Field label="Port"><Input type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} /></Field>
               <Field label={t('api_user')}><Input value={form.api_username} onChange={(e) => setForm({ ...form, api_username: e.target.value })} /></Field>
               <Field label={t('password')} hint={t('api_password_hint')}><Input type="password" value={form.api_password} onChange={(e) => setForm({ ...form, api_password: e.target.value })} /></Field>

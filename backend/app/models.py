@@ -115,6 +115,8 @@ class Router(TimestampMixin, Base):
     api_username: Mapped[str] = mapped_column(String(64), default="hitprospot")
     api_password_enc: Mapped[str] = mapped_column(Text, default="")
     # WireGuard
+    # Accès à l'API du routeur : "wireguard" (tunnel vers le VPS) ou "lan" (mini-PC sur le même réseau)
+    access: Mapped[str] = mapped_column(String(10), default="wireguard", server_default="wireguard")
     wg_ip: Mapped[str | None] = mapped_column(String(45), unique=True)
     wg_public_key: Mapped[str] = mapped_column(String(64), default="")
     wg_private_key_enc: Mapped[str] = mapped_column(Text, default="")

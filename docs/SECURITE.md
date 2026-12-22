@@ -68,6 +68,7 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 | Export `/export` via `/rest/execute` (sauvegardes) | Capture de la sortie par `as-string` à confirmer sur RouterOS |
 | Image Docker avec `postgresql-client-16` (dépôt PGDG) | Construction de l'image non vérifiée dans cet environnement ; `pg_dump`/`pg_restore` testés sur PostgreSQL 16 local |
 | Stockage S3 | Compte et compartiment requis ; envoi vérifié par tests avec un client simulé |
+| Mode local : Caddy `tls internal` sur une IP, accès direct à l'API, exception portail du script Sécurité | Vérifié par tests (scripts générés) ; installation sur un vrai mini-PC non effectuée |
 | Script multi-WAN (failover récursif, PCC) | Généré, jamais appliqué automatiquement ; à coller en Safe Mode et tester en débranchant un Starlink |
 
 ## 5. Protocole de validation sur MikroTik physique
@@ -148,6 +149,13 @@ Notez pour chaque étape : OK / KO + capture.
 32. Forfait FUP 0,1 Go : après 100 Mo, le code passe sur `hps-<forfait>-fup` et le débit baisse ;
     vérifier aussi que `bytes-in/out` de `/ip hotspot user` progressent pendant la session (sinon
     le seuil n'est vu qu'à la déconnexion).
+
+**Mode local (module 9)**
+33. `sudo bash deploy/install.sh --local` sur le mini-PC ; `https://<IP>` ouvre l'administration
+    (certificat interne), `http://<IP>/buy/<id>` s'ouvre depuis un téléphone du hotspot.
+34. Script de provisionnement local : *Tester* répond ; depuis une autre machine du LAN,
+    `curl -k https://192.168.88.1/rest/system/resource` est refusé (www-ssl limité au mini-PC).
+35. Éteindre le mini-PC pendant qu'un code est actif : le code expire quand même à l'heure prévue.
 
 ## 6. Risques restants
 

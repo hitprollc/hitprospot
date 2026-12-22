@@ -1,12 +1,16 @@
 #!/bin/bash
 # =====================================================================
-#  HitProSpot - installation sur VPS Ubuntu 22.04 / 24.04
-#  Usage :  sudo bash deploy/install.sh        (depuis le dossier du projet)
+#  HitProSpot - installation sur Ubuntu 22.04 / 24.04
+#  Usage :  sudo bash deploy/install.sh           VPS (mode cloud, tunnels WireGuard)
+#           sudo bash deploy/install.sh --local   mini-PC sur le réseau du MikroTik (sans VPS)
 #  Idempotent : peut être relancé sans casser une installation existante.
 # =====================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
+MODE=cloud
+[ "${1:-}" = "--local" ] && MODE=local
+if [ -f .env ] && grep -q '^HPS_DEPLOY_MODE=local' .env; then MODE=local; fi
 
 [ "$(id -u)" = 0 ] || { echo "Lancez ce script avec sudo."; exit 1; }
 . /etc/os-release
@@ -17,7 +21,11 @@ ask() { local v; read -r -p "$1 [$2] : " v; echo "${v:-$2}"; }
 echo "==> Paquets système"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl wireguard wireguard-tools ufw openssl iptables >/dev/null
+if [ "$MODE" = local ]; then
+  apt-get install -y -qq ca-certificates curl ufw openssl >/dev/null
+else
+  apt-get install -y -qq ca-certificates curl wireguard wireguard-tools ufw openssl iptables >/dev/null
+fi
 if ! command -v docker >/dev/null; then
   echo "==> Installation de Docker (dépôt officiel)"
   install -m 0755 -d /etc/apt/keyrings
@@ -27,7 +35,34 @@ if ! command -v docker >/dev/null; then
 fi
 systemctl enable --now docker >/dev/null
 
-PUBLIC_IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')
+if [ "$MODE" = local ]; then
+  PUBLIC_IP=$(hostname -I | awk '{print $1}')
+else
+  PUBLIC_IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')
+fi
+
+if [ ! -f .env ] && [ "$MODE" = local ]; then
+  echo "==> Configuration (mode local, sans VPS)"
+  echo "    Le mini-PC doit avoir une IP FIXE sur le réseau d'administration du MikroTik"
+  echo "    (bail DHCP statique ou IP manuelle), pas sur le réseau du hotspot."
+  LAN_IP=$(ask "IP locale fixe de ce mini-PC" "$PUBLIC_IP")
+  ADMIN_EMAIL=$(ask "E-mail administrateur" "admin@hitprospot.local")
+  ADMIN_PASS=$(ask "Mot de passe administrateur (8+ caractères)" "$(openssl rand -base64 12)")
+  cp .env.example .env
+  sed -i \
+    -e "s|^HPS_DOMAIN=.*|HPS_DOMAIN=$LAN_IP|" \
+    -e "s|^HPS_PUBLIC_URL=.*|HPS_PUBLIC_URL=http://$LAN_IP|" \
+    -e "s|^HPS_DEPLOY_MODE=.*|HPS_DEPLOY_MODE=local|" \
+    -e "s|^HPS_LOCAL_SERVER_IP=.*|HPS_LOCAL_SERVER_IP=$LAN_IP|" \
+    -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
+    -e "s|^HPS_SECRET_KEY=.*|HPS_SECRET_KEY=$(openssl rand -hex 32)|" \
+    -e "s|^HPS_ADMIN_EMAIL=.*|HPS_ADMIN_EMAIL=$ADMIN_EMAIL|" \
+    -e "s|^HPS_ADMIN_PASSWORD=.*|HPS_ADMIN_PASSWORD=$ADMIN_PASS|" \
+    -e "s|^HPS_DEMO_MODE=.*|HPS_DEMO_MODE=false|" .env
+  echo "COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml" >> .env
+  chmod 600 .env
+  echo "    Identifiants admin : $ADMIN_EMAIL / $ADMIN_PASS  (notez-les !)"
+fi
 
 if [ ! -f .env ]; then
   echo "==> Configuration"
@@ -55,6 +90,7 @@ if [ ! -f .env ]; then
   echo "    Identifiants admin : $ADMIN_EMAIL / $ADMIN_PASS  (notez-les !)"
 fi
 
+if [ "$MODE" = cloud ]; then
 echo "==> WireGuard (wg0, 10.66.0.1/24, UDP 51820)"
 WG_NET=$(grep '^HPS_WG_NETWORK=' .env | cut -d= -f2); WG_NET=${WG_NET:-10.66.0.0/24}
 WG_IP=$(grep '^HPS_WG_SERVER_IP=' .env | cut -d= -f2); WG_IP=${WG_IP:-10.66.0.1}
@@ -84,9 +120,15 @@ mkdir -p /var/backups/hitprospot && chown 1000:1000 /var/backups/hitprospot && c
 install -m 755 deploy/hps-wg-sync.sh /usr/local/bin/hps-wg-sync
 install -m 644 deploy/hps-wg-sync.path deploy/hps-wg-sync.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now hps-wg-sync.path >/dev/null
+else
+  # Mode local : pas de tunnel ; le dossier existe pour le montage Docker mais reste vide
+  mkdir -p /etc/hitprospot/wg && chown 1000:1000 /etc/hitprospot/wg && chmod 700 /etc/hitprospot/wg
+  mkdir -p /var/backups/hitprospot && chown 1000:1000 /var/backups/hitprospot && chmod 700 /var/backups/hitprospot
+fi
 
-echo "==> Pare-feu (SSH, HTTP, HTTPS, WireGuard)"
-ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow "$WG_PORT"/udp >/dev/null
+echo "==> Pare-feu (SSH, HTTP, HTTPS, WireGuard en mode cloud)"
+ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+if [ "$MODE" = cloud ]; then ufw allow "$WG_PORT"/udp >/dev/null; fi
 ufw --force enable >/dev/null
 
 echo "==> Sauvegarde quotidienne de la base (03:30, 14 jours conservés)"
@@ -99,6 +141,17 @@ sleep 8
 docker compose exec -T api python -m app.cli wg-peers >/dev/null || true
 
 URL=$(grep '^HPS_PUBLIC_URL=' .env | cut -d= -f2)
+if [ "$MODE" = local ]; then
+  LIP=$(grep '^HPS_LOCAL_SERVER_IP=' .env | cut -d= -f2)
+  echo
+  echo "====================================================================="
+  echo " HitProSpot (mode local) est installé : https://$LIP  (administration)"
+  echo " Le navigateur affichera un avertissement de certificat la 1re fois : acceptez-le."
+  echo " Étape suivante : Routeurs > Ajouter (IP locale du MikroTik, ex. 192.168.88.1),"
+  echo " puis collez le script de provisionnement dans le terminal du MikroTik."
+  echo "====================================================================="
+  exit 0
+fi
 echo
 echo "====================================================================="
 echo " HitProSpot est installé : $URL"

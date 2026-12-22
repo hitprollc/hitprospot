@@ -73,7 +73,8 @@ class RouterIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     site_id: int | None = None
     driver: RouterDriver = RouterDriver.routeros
-    host: str = ""  # vide = IP WireGuard attribuée automatiquement
+    host: str = ""  # vide = IP WireGuard attribuée automatiquement (accès lan : IP locale du MikroTik)
+    access: str | None = Field(default=None, pattern=r"^(wireguard|lan)$")  # None = selon le mode de déploiement
     port: int = 443
     use_tls: bool = True
     api_username: str = "hitprospot"
@@ -91,6 +92,7 @@ class RouterOut(ORM):
     site_id: int | None
     driver: RouterDriver
     host: str
+    access: str
     port: int
     use_tls: bool
     api_username: str
@@ -179,6 +181,7 @@ class SecurityScriptIn(BaseModel):
     ttl_detect: bool = True
     ttl_enforce: bool = False
     conn_limit: int = Field(default=300, ge=0, le=5000)
+    portal_ip: str = Field(default="", pattern=r"^[0-9.]*$")  # mode local : IP du mini-PC autorisée aux clients
     mgmt_networks: str = Field(default="", pattern=r"^[0-9./,]*$")
 
 

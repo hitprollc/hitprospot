@@ -108,6 +108,52 @@ L'API de santé doit répondre avec `status: ok` ; vérifiez aussi `demo_mode: f
 
 WireGuard sert à joindre le routeur derrière Starlink depuis le VPS. Le trafic Internet des clients sort normalement via Starlink, sans transiter par le VPS. Un serveur local peut joindre directement RouterOS, mais un installateur local de production distinct, sans WireGuard, n'est pas fourni par cette version.
 
+### Mode local : mini-PC sans VPS
+
+Alternative au VPS : HitProSpot tourne sur un mini-PC (Ubuntu 22.04/24.04, 4 Go de RAM, SSD)
+branché au réseau d'administration du MikroTik. Pas de VPS, pas de WireGuard ; l'API REST du
+MikroTik n'est ouverte qu'à l'IP du mini-PC.
+
+```
+Starlink ── MikroTik ether1 (WAN)
+            ├─ ether2 : hotspot → TP-Link EAP225 → clients
+            └─ ether3 (bridge LAN 192.168.88.0/24) → mini-PC 192.168.88.10 (IP fixe)
+```
+
+```bash
+git clone https://github.com/hitprollc/hitprospot.git && cd hitprospot
+sudo bash deploy/install.sh --local
+```
+
+Le script demande l'IP fixe du mini-PC (réservez-la dans *IP > DHCP Server > Leases > Make
+Static*), configure `HPS_DEPLOY_MODE=local`, et Caddy sert :
+
+* l'administration en HTTPS sur `https://<IP du mini-PC>` (certificat de l'autorité interne de
+  Caddy : acceptez l'avertissement du navigateur la première fois) ;
+* les pages des clients (portail, achat, statut) en HTTP sur le réseau local.
+
+Ensuite : *Routeurs* > *Ajouter* avec l'IP locale du MikroTik (ex. `192.168.88.1`), puis collez le
+**script de provisionnement** (utilisateur API + `www-ssl` limité à l'IP du mini-PC, sans tunnel)
+et le **script hotspot** (le portail du mini-PC est ajouté au walled garden). Dans le script
+*Sécurité*, une exception laisse les clients joindre le portail du mini-PC en HTTP malgré
+l'isolation des réseaux privés.
+
+Limites du mode local :
+
+* Paiements en ligne : le mini-PC n'a pas d'adresse publique, donc aucun webhook entrant. Les
+  retours navigateur passent sur le réseau local et la confirmation repose sur la revérification
+  périodique auprès du fournisseur : à valider avec de vrais identifiants avant de les proposer.
+  Vente par codes imprimés, revendeurs et renouvellement fonctionnent sans Internet entrant.
+* Accès à distance : l'administration n'est joignable que depuis le réseau local (ou un VPN
+  de votre choix).
+* Mini-PC éteint ou en panne : les codes déjà activés continuent d'expirer sur le MikroTik
+  (scripts `hps-expire`) ; ventes et synchronisation reprennent au redémarrage.
+* Sauvegardes : activez la copie S3 (*Sauvegardes*), le mini-PC étant le seul exemplaire des
+  données.
+
+Passer d'un mode à l'autre : chaque routeur a son propre *Accès* (WireGuard ou réseau local) dans
+sa fiche ; le mode de l'installation se règle par `HPS_DEPLOY_MODE` et `COMPOSE_FILE` dans `.env`.
+
 ## 4. Passer de la démo à la production
 
 1. Dans `.env` : `HPS_DEMO_MODE=false`.

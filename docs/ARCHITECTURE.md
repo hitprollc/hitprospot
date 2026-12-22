@@ -72,7 +72,7 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 |---|---|
 | `users` | Comptes (admin, opérateur, revendeur), langue, lien revendeur |
 | `sites` | Points de distribution |
-| `routers` | Connexion API (mot de passe chiffré), WireGuard (IP, clés), hotspot, état synchronisé (`stats` JSON), surcharge du portail |
+| `routers` | Connexion API (mot de passe chiffré), accès `wireguard` ou `lan` (mode local), WireGuard (IP, clés), hotspot, état synchronisé (`stats` JSON), surcharge du portail |
 | `plans` | Validité, temps cumulé, quota, vitesses, appareils, prix HTG / USD, visibilité |
 | `voucher_batches` | Lots générés (paramètres, routeur, revendeur, nombre envoyé) |
 | `vouchers` | Code, mot de passe, statut (`new`, `active`, `expired`, `disabled`, `deleted`), prix figé, 1re connexion, expiration, consommation, dernière MAC |
