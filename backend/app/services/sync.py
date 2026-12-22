@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
-from ..models import Plan, Reseller, Router, Sale, Voucher, VoucherStatus, utcnow
-from .vouchers import ensure_router_scripts, profile_spec, push_vouchers
+from ..models import Plan, Router, Sale, Voucher, VoucherStatus, utcnow
+from .vouchers import ensure_profiles, ensure_router_scripts, push_vouchers
 
 log = logging.getLogger("hitprospot.sync")
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -91,7 +91,7 @@ def _maintain_router(db: Session, router: Router, drv, now: datetime) -> None:
     try:
         ensure_router_scripts(drv)
         for plan in db.execute(select(Plan).where(Plan.is_active.is_(True))).scalars():
-            drv.ensure_profile(profile_spec(plan))
+            ensure_profiles(db, drv, router, plan)
         router.stats = {**(router.stats or {}), "scripts_checked_at": now.isoformat()}
     except RouterError as e:
         log.warning("%s : maintenance des scripts impossible : %s", router.name, e)
@@ -151,15 +151,19 @@ def collect_security_events(db: Session, router: Router, drv) -> int:
     return added
 
 
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id: int | None = None) -> Sale | None:
-    if db.execute(select(Sale.id).where(Sale.voucher_id == v.id)).first():
+    """Vente initiale d'un code (une seule par code ; les renouvellements ont leur propre vente)."""
+    if db.execute(select(Sale.id).where(Sale.voucher_id == v.id, Sale.renewal_id.is_(None))).first():
         return None
     commission = Decimal("0")
     if v.reseller_id:
-        res = db.get(Reseller, v.reseller_id)
-        if res:
-            commission = (Decimal(v.price_htg) * Decimal(res.commission_percent) / 100).quantize(Decimal("0.01"))
-            res.balance_htg = Decimal(res.balance_htg) + Decimal(v.price_htg) - commission
+        from .resellers import on_sale
+
+        commission = on_sale(db, v, v.plan_id)
     sale = Sale(
         voucher_id=v.id,
         plan_id=v.plan_id,
@@ -176,7 +180,17 @@ def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id:
 
 
 def sync_router(db: Session, router: Router) -> dict:
-    report = {"router": router.name, "online": False, "activated": 0, "expired": 0, "removed": 0, "pushed": 0, "error": ""}
+    from .locks import router_lock
+
+    with router_lock(router.id):
+        from .renewals import apply_pending
+
+        apply_pending(db, router)
+        return _sync_router(db, router)
+
+
+def _sync_router(db: Session, router: Router) -> dict:
+    report = {"router": router.name, "online": False, "activated": 0, "expired": 0, "removed": 0, "pushed": 0, "fup": 0, "error": ""}
     try:
         drv = get_driver(db, router)
     except RouterError as e:
@@ -216,6 +230,13 @@ def sync_router(db: Session, router: Router) -> dict:
 
     _maintain_router(db, router, drv, now)
     collect_security_events(db, router, drv)
+    try:
+        from .wan import collect
+
+        collect(db, router, drv, now)
+    except RouterError as e:  # la supervision ne doit jamais bloquer la synchro des codes
+        db.rollback()
+        log.warning("supervision WAN %s : %s", router.name, e)
     plans = {p.id: p for p in db.execute(select(Plan)).scalars()}
     vouchers = db.execute(
         select(Voucher).where(
@@ -226,6 +247,7 @@ def sync_router(db: Session, router: Router) -> dict:
 
     to_remove: list[Voucher] = []
     to_push: list[Voucher] = []
+    to_fup: list[tuple[Voucher, Plan]] = []
     for v in vouchers:
         u = users.get(v.code)
         plan = plans.get(v.plan_id)
@@ -280,10 +302,15 @@ def sync_router(db: Session, router: Router) -> dict:
             exhausted = True
         if plan and plan.uptime_limit_seconds and u.uptime_seconds >= plan.uptime_limit_seconds:
             exhausted = True
-        if v.expires_at and now > v.expires_at + GRACE:
+        if v.expires_at and now > _aware(v.expires_at) + GRACE:
             exhausted = True
         if exhausted and v.status in (VoucherStatus.active, VoucherStatus.new) and v.first_login_at:
             to_remove.append(v)
+        elif plan and plan.fup_bytes:
+            # usage raisonnable : le profil réduit est appliqué par le routeur (hps-renew remet le normal)
+            v.fup_applied = u.profile == plan.fup_profile_name
+            if not v.fup_applied and u.profile == plan.profile_name and (u.bytes_in + u.bytes_out) >= plan.fup_bytes:
+                to_fup.append((v, plan))
 
     db.commit()  # l'activation / la vente est enregistrée AVANT tout nettoyage du routeur
     for v in to_remove:
@@ -294,6 +321,18 @@ def sync_router(db: Session, router: Router) -> dict:
             report["removed"] += 1
         except RouterError as e:
             log.warning("suppression %s impossible: %s", v.code, e)
+    ensured: set[int] = set()
+    for v, plan in to_fup:
+        try:
+            if plan.id not in ensured:
+                ensure_profiles(db, drv, router, plan)
+                ensured.add(plan.id)
+            drv.set_user_profile(v.code, plan.fup_profile_name)
+            drv.kick_user(v.code)  # reconnexion automatique (cookie MAC) avec le débit réduit
+            v.fup_applied = True
+            report["fup"] += 1
+        except RouterError as e:
+            log.warning("usage raisonnable %s impossible: %s", v.code, e)
     db.commit()
     drv.close()
 

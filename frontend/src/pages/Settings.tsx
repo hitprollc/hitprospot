@@ -5,6 +5,8 @@ import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { Button, Card, Field, Input, PageHeader, Select } from '../components/ui'
 import { useToast } from '../lib/toast'
+import TicketSettings from '../components/TicketSettings'
+import NotificationSettings from '../components/NotificationSettings'
 
 export default function Settings() {
   const { t } = useI18n()
@@ -18,7 +20,7 @@ export default function Settings() {
   if (!s) return null
   const save = async () => {
     try {
-      for (const k of ['company', 'currency', 'voucher']) await api(`/api/settings/${k}`, { method: 'PUT', body: s[k] })
+      for (const k of ['company', 'currency', 'voucher', 'tickets', 'notifications']) await api(`/api/settings/${k}`, { method: 'PUT', body: s[k] })
       toast(t('saved')); reload()
     } catch (e: any) { toast(e.message, 'err') }
   }
@@ -47,6 +49,8 @@ export default function Settings() {
             <Field label={t('ticket_footer')} className="sm:col-span-2"><Input value={s.voucher.ticket_footer} onChange={(e) => up('voucher', 'ticket_footer', e.target.value)} /></Field>
           </div>
         </Card>}
+        {isAdmin && s.notifications && <NotificationSettings value={s.notifications} onChange={(v) => setS({ ...s, notifications: v })} />}
+        {isAdmin && s.tickets && <TicketSettings value={s.tickets} onChange={(v) => setS({ ...s, tickets: v })} />}
         {isAdmin && <Card title="Système">
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <dt className="text-slate-500">URL publique</dt><dd className="font-mono text-xs">{s.system.public_url}</dd>

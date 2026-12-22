@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-please-change-me-please-32b"
     database_url: str = "postgresql+psycopg://hitprospot:hitprospot@db:5432/hitprospot"
     public_url: str = "http://localhost:8080"  # URL publique du VPS (https://hotspot.exemple.com)
+    # Mode de déploiement (module 9) : cloud = VPS + tunnels WireGuard ; local = mini-PC sur le
+    # réseau du MikroTik, sans VPS ni WireGuard
+    deploy_mode: str = "cloud"
+    local_server_ip: str = ""  # mode local : IP LAN du mini-PC (vue par le MikroTik)
     cors_origins: str = ""  # liste séparée par des virgules, vide = même origine
 
     access_token_minutes: int = 60 * 12
@@ -55,6 +59,24 @@ class Settings(BaseSettings):
     zelle_recipient: str = ""  # e-mail ou téléphone Zelle
     zelle_recipient_name: str = ""
     zelle_instructions: str = ""
+
+    # Notifications WhatsApp (API officielle WhatsApp Business Cloud de Meta)
+    # Sauvegardes (module 8)
+    backup_dir: str = "/var/backups/hitprospot"
+    backup_passphrase: str = ""  # phrase secrète de chiffrement des archives (à conserver hors du serveur)
+    backup_s3_endpoint: str = ""  # vide = AWS ; sinon Backblaze B2, Wasabi, Scaleway, MinIO...
+    backup_s3_region: str = ""
+    backup_s3_bucket: str = ""
+    backup_s3_prefix: str = "hitprospot/"
+    backup_s3_access_key: str = ""
+    backup_s3_secret_key: str = ""
+    whatsapp_api_version: str = "v25.0"
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_recipients: str = ""  # numéros au format international, séparés par des virgules
+    whatsapp_mode: str = "template"  # template (recommandé) | text (fenêtre de 24 h uniquement)
+    whatsapp_template: str = ""  # modèle approuvé avec UN paramètre {{1}} dans le corps
+    whatsapp_template_lang: str = "fr"
 
     @property
     def is_production(self) -> bool:

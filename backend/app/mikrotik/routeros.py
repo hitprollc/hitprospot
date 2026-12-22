@@ -10,11 +10,13 @@ import hashlib
 import re
 import socket
 import ssl
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
 from .base import (
+    split_rate,
     ActiveSession,
     HotspotUser,
     HotspotUserSpec,
@@ -80,9 +82,10 @@ class RouterOSDriver(RouterDriverBase):
         self.client = httpx.Client(auth=(username, password), verify=verify, timeout=timeout, trust_env=False)
 
     # -- bas niveau -------------------------------------------------------
-    def _req(self, method: str, path: str, json=None, params=None):
+    def _req(self, method: str, path: str, json=None, params=None, timeout: float | None = None):
         try:
-            r = self.client.request(method, f"{self.base}{path}", json=json, params=params)
+            kw = {"timeout": timeout} if timeout else {}
+            r = self.client.request(method, f"{self.base}{path}", json=json, params=params, **kw)
         except httpx.ConnectError as e:
             if "CERTIFICATE_VERIFY_FAILED" in str(e) or "certificate verify failed" in str(e):
                 raise RouterError("certificat TLS du routeur différent du certificat épinglé : possible interception, "
@@ -137,6 +140,8 @@ class RouterOSDriver(RouterDriverBase):
             "keepalive-timeout": "2m",
             "status-autorefresh": "1m",
         }
+        if spec.parent_queue:
+            body["parent-queue"] = spec.parent_queue
         existing = self._find("/ip/hotspot/user/profile", name=spec.name)
         if existing:
             self._req("PATCH", f"/ip/hotspot/user/profile/{existing[0]['.id']}", json=body)
@@ -248,6 +253,112 @@ class RouterOSDriver(RouterDriverBase):
             self._req("PUT", "/system/script", json=body)
         return True
 
+    def execute(self, script: str) -> str:
+        """Exécute un script et renvoie sa sortie (POST /rest/execute avec as-string)."""
+        res = self._req("POST", "/execute", json={"script": script, "as-string": ""})
+        if isinstance(res, dict):
+            return str(res.get("ret", "")).strip()
+        return ""
+
+    def renew_user(self, name, validity_seconds, profile, limit_uptime_seconds, limit_bytes_total, old_validity_seconds):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
+            raise RouterError("nom de code ou de profil invalide")
+        lu = format_ros_duration(limit_uptime_seconds) if limit_uptime_seconds else "0s"
+        script = (
+            ':local f [:parse [/system script get hps-renew source]]; '
+            f'$f u="{name}" v={int(validity_seconds)} ov={int(old_validity_seconds)} p="{profile}" '
+            f'lu={lu} lb={int(limit_bytes_total)}'
+        )
+        out = self.execute(script)
+        if out in ("absent", "reset", "added", "unsynced") or out.startswith("extended="):
+            return out
+        # sortie non disponible (version RouterOS) : on déduit le résultat de l'état du code
+        users = self._find("/ip/hotspot/user", name=name)
+        if not users:
+            return "absent"
+        c = users[0].get("comment", "")
+        m = re.search(r"\|xts=(\d+)", c)
+        if m:
+            return f"extended={m.group(1)}"
+        return "added" if "|add=" in c else "reset"
+
+    # -- WAN / supervision ------------------------------------------------
+    def interface_stats(self) -> dict[str, dict]:
+        out = {}
+        for i in self._req("GET", "/interface") or []:
+            out[i.get("name", "")] = {"rx_bytes": _int(i.get("rx-byte")), "tx_bytes": _int(i.get("tx-byte")),
+                                      "running": i.get("running") == "true", "disabled": i.get("disabled") == "true",
+                                      "type": i.get("type", "")}
+        return out
+
+    def ping(self, address: str, count: int = 3, routing_table: str = "") -> dict:
+        body = {"address": address, "count": str(count), "interval": "200ms"}
+        if routing_table:
+            body["routing-table"] = routing_table
+        res = self._req("POST", "/ping", json=body, timeout=15 + count) or []
+        return parse_ping(res, count)
+
+    def routing_tables(self) -> list[str]:
+        return [t.get("name", "") for t in self._req("GET", "/routing/table") or []]
+
+    def default_routes(self) -> list[dict]:
+        return [{"gateway": r.get("gateway", ""), "interface": r.get("immediate-gw", "").split("%")[-1],
+                 "distance": _int(r.get("distance")), "active": r.get("active") == "true",
+                 "routing_table": r.get("routing-table", "main"), "comment": r.get("comment", "")}
+                for r in self._find("/ip/route", **{"dst-address": "0.0.0.0/0"})]
+
+    def dhcp_clients(self) -> list[dict]:
+        return [{"interface": d.get("interface", ""), "gateway": d.get("gateway", ""), "address": d.get("address", ""),
+                 "status": d.get("status", "")} for d in self._req("GET", "/ip/dhcp-client") or []]
+
+    def download_test(self, url: str, timeout: float = 60) -> dict:
+        started = time.monotonic()
+        res = self._req("POST", "/tool/fetch", json={"url": url, "output": "none", "check-certificate": "no"},
+                        timeout=timeout) or []
+        elapsed = time.monotonic() - started  # la durée RouterOS est arrondie à la seconde
+        last = res[-1] if isinstance(res, list) and res else (res if isinstance(res, dict) else {})
+        if last.get("status") not in ("finished", None):
+            raise RouterError(f"test de débit : {last.get('status')}")
+        return {"bytes": _int(last.get("downloaded")) * 1024, "seconds": max(elapsed, 0.1)}
+
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        for u in self._find("/ip/hotspot/user", name=name):
+            self._req("PATCH", f"/ip/hotspot/user/{u['.id']}", json={"profile": profile})
+
+    def queues(self) -> list[dict]:
+        out = []
+        for q in self._req("GET", "/queue/simple") or []:
+            up, down = split_rate(q.get("rate"))
+            out.append({"name": q.get("name", ""), "target": q.get("target", ""), "parent": q.get("parent", "none"),
+                        "max_limit": q.get("max-limit", ""), "rate_up": up, "rate_down": down,
+                        "dynamic": q.get("dynamic") == "true", "disabled": q.get("disabled") == "true"})
+        return out
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        body = {"name": name, "target": target, "max-limit": max_limit, "comment": comment}
+        existing = self._find("/queue/simple", name=name)
+        if existing:
+            self._req("PATCH", f"/queue/simple/{existing[0]['.id']}", json=body)
+        else:
+            self._req("PUT", "/queue/simple", json=body)
+
+    def remove_queue(self, name: str) -> None:
+        for q in self._find("/queue/simple", name=name):
+            self._req("DELETE", f"/queue/simple/{q['.id']}")
+
+    def export_config(self) -> str:
+        # RouterOS v7 : /export masque les secrets par défaut (show-sensitive non demandé)
+        out = self.execute("/export")
+        if not out:
+            raise RouterError("export vide")
+        return out
+
+    def hotspot_interface(self, server: str) -> str:
+        for h in self._find("/ip/hotspot", name=server):
+            return h.get("interface", "")
+        return ""
+
     def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
                          comment: str = "") -> bool:
         body = {"name": name, "interval": interval, "on-event": on_event, "policy": policy,
@@ -289,3 +400,26 @@ class RouterOSDriver(RouterDriverBase):
             "/tool/fetch",
             json={"url": url, "dst-path": dst_path, "mode": url.split(":", 1)[0], "check-certificate": "no"},
         )
+
+
+def _ms(v) -> float | None:
+    """« 12ms345us » / « 1s2ms » / « 12.3 » -> millisecondes."""
+    if v in (None, ""):
+        return None
+    v = str(v)
+    if re.fullmatch(r"[\d.]+", v):
+        return float(v)
+    total = 0.0
+    for num, unit in re.findall(r"([\d.]+)(ms|us|s)", v):
+        total += float(num) * {"s": 1000, "ms": 1, "us": 0.001}[unit]
+    return round(total, 2)
+
+
+def parse_ping(res, count: int) -> dict:
+    """Résumé d'un /ping REST : la dernière ligne porte sent / received / packet-loss / avg-rtt."""
+    rows = res if isinstance(res, list) else [res]
+    last = rows[-1] if rows else {}
+    sent = _int(last.get("sent")) or count
+    received = _int(last.get("received"))
+    loss = _int(last.get("packet-loss")) if last.get("packet-loss") not in (None, "") else round(100 * (1 - received / sent))
+    return {"sent": sent, "received": received, "loss_pct": loss, "avg_ms": _ms(last.get("avg-rtt")) if received else None}

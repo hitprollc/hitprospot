@@ -73,7 +73,8 @@ class RouterIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     site_id: int | None = None
     driver: RouterDriver = RouterDriver.routeros
-    host: str = ""  # vide = IP WireGuard attribuée automatiquement
+    host: str = ""  # vide = IP WireGuard attribuée automatiquement (accès lan : IP locale du MikroTik)
+    access: str | None = Field(default=None, pattern=r"^(wireguard|lan)$")  # None = selon le mode de déploiement
     port: int = 443
     use_tls: bool = True
     api_username: str = "hitprospot"
@@ -91,6 +92,7 @@ class RouterOut(ORM):
     site_id: int | None
     driver: RouterDriver
     host: str
+    access: str
     port: int
     use_tls: bool
     api_username: str
@@ -129,6 +131,15 @@ class PlanIn(BaseModel):
     rate_up: str = "1M"
     shared_users: int = Field(ge=1, le=50, default=1)
     lock_mac: bool = False  # code lié à l'appareil de la 1re connexion
+    priority: int = Field(ge=1, le=8, default=8)
+    burst_down: str = ""
+    burst_up: str = ""
+    burst_time: int = Field(ge=0, le=600, default=0)
+    min_down: str = ""
+    min_up: str = ""
+    fup_bytes: int = Field(ge=0, default=0)
+    fup_rate_down: str = ""
+    fup_rate_up: str = ""
     price_htg: Decimal = Field(ge=0, default=Decimal("0"))
     price_usd: Decimal = Field(ge=0, default=Decimal("0"))
     is_active: bool = True
@@ -143,10 +154,21 @@ class PlanIn(BaseModel):
             raise ValueError("format MikroTik attendu : 512k, 2M, 10M")
         return v
 
+    @field_validator("burst_down", "burst_up", "min_down", "min_up", "fup_rate_down", "fup_rate_up")
+    @classmethod
+    def _opt_rate(cls, v: str) -> str:
+        v = v.strip()
+        if v and not RATE_RE.match(v):
+            raise ValueError("format MikroTik attendu : 512k, 2M, 10M")
+        return v
+
     @model_validator(mode="after")
     def _lock(self):
         if self.lock_mac and self.shared_users != 1:
             raise ValueError("le verrouillage sur un appareil exige 1 appareil simultané par code")
+        from .services.bandwidth import check_plan
+
+        check_plan(self.model_dump())
         return self
 
 
@@ -159,6 +181,7 @@ class SecurityScriptIn(BaseModel):
     ttl_detect: bool = True
     ttl_enforce: bool = False
     conn_limit: int = Field(default=300, ge=0, le=5000)
+    portal_ip: str = Field(default="", pattern=r"^[0-9.]*$")  # mode local : IP du mini-PC autorisée aux clients
     mgmt_networks: str = Field(default="", pattern=r"^[0-9./,]*$")
 
 
@@ -168,6 +191,16 @@ class PlanOut(ORM, PlanIn):
 
 
 # --- Resellers --------------------------------------------------------------
+class ResellerPermissions(BaseModel):
+    generate: bool = True
+    sell: bool = True
+    renew: bool = False
+    view_sessions: bool = False
+    max_batch: int = Field(default=100, ge=1, le=2000)
+    plan_ids: list[int] = []
+    router_ids: list[int] = []
+
+
 class ResellerIn(BaseModel):
     name: str = Field(min_length=1)
     phone: str = ""
@@ -175,16 +208,100 @@ class ResellerIn(BaseModel):
     commission_percent: Decimal = Field(ge=0, le=100, default=Decimal("10"))
     is_active: bool = True
     notes: str = ""
+    billing_mode: str = Field(default="postpaid", pattern=r"^(postpaid|prepaid)$")
+    credit_limit_htg: Decimal = Field(ge=0, default=Decimal("0"))
+    plan_commissions: dict[str, Decimal] = {}
+    permissions: ResellerPermissions = ResellerPermissions()
+
+    @model_validator(mode="after")
+    def _check_commissions(self):
+        for k, v in self.plan_commissions.items():
+            if not k.isdigit() or not (0 <= v <= 100):
+                raise ValueError("Commission par forfait invalide (0 à 100 %)")
+        return self
 
 
 class ResellerOut(ORM, ResellerIn):
     id: int
     balance_htg: Decimal
+    wallet_htg: Decimal
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def _perms(cls, v):
+        return v or {}
+
+    @field_validator("plan_commissions", mode="before")
+    @classmethod
+    def _pc(cls, v):
+        return v or {}
 
 
 class SettleIn(BaseModel):
     amount_htg: Decimal = Field(gt=0)
-    note: str = ""
+    note: str = Field(default="", max_length=255)
+
+
+class AdjustIn(BaseModel):
+    account: str = Field(pattern=r"^(wallet|balance)$")
+    amount_htg: Decimal  # signé
+    note: str = Field(min_length=3, max_length=255)
+
+
+class ResellerTxOut(ORM):
+    id: int
+    kind: str
+    account: str
+    amount_htg: Decimal
+    commission_htg: Decimal
+    wallet_after: Decimal
+    balance_after: Decimal
+    voucher_id: int | None
+    batch_id: int | None
+    note: str
+    created_at: datetime
+
+
+class ResellerBatchIn(BaseModel):
+    plan_id: int
+    router_id: int
+    quantity: int = Field(ge=1, le=2000)
+    note: str = Field(default="", max_length=255)
+
+
+class RenewalOut(ORM):
+    id: int
+    voucher_id: int
+    code: str = ""
+    plan_id: int
+    plan_name: str = ""
+    previous_plan_id: int | None
+    previous_status: str
+    previous_expires_at: datetime | None
+    new_expires_at: datetime | None
+    amount_htg: Decimal
+    amount_usd: Decimal
+    channel: str
+    payment_id: int | None
+    reseller_id: int | None
+    status: str
+    mode: str
+    attempts: int
+    error: str
+    note: str
+    created_at: datetime
+    applied_at: datetime | None
+
+
+class ResellerRenewIn(BaseModel):
+    code: str = Field(min_length=3, max_length=64)
+    plan_id: int
+    router_id: int | None = None
+
+
+class ResellerSellIn(BaseModel):
+    plan_id: int
+    router_id: int
 
 
 # --- Vouchers -------------------------------------------------------------

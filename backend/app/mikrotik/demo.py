@@ -8,6 +8,7 @@ L'état est stocké en base (table demo_state) pour être partagé entre API et 
 from __future__ import annotations
 
 import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +23,7 @@ from .base import (
     ProfileSpec,
     RouterDriverBase,
     RouterError,
+    parse_rate,
 )
 
 LOGIN_PROBABILITY_PER_MIN = 0.06  # chance qu'un code neuf soit utilisé chaque minute
@@ -53,6 +55,13 @@ class DemoDriver(RouterDriverBase):
         st.setdefault("scripts", {})
         st.setdefault("schedulers", {})
         st.setdefault("log", [])
+        st.setdefault("ifaces", {
+            "ether1": {"rx": 0, "tx": 0, "running": True, "type": "ether", "mbps": 220},  # Starlink 1
+            "ether2": {"rx": 0, "tx": 0, "running": True, "type": "ether", "mbps": 120},  # Starlink 2 (secours)
+            "bridge-hotspot": {"rx": 0, "tx": 0, "running": True, "type": "bridge", "mbps": 0},
+            "wg-hps": {"rx": 0, "tx": 0, "running": True, "type": "wg", "mbps": 0},
+        })
+        st.setdefault("ifaces_at", time.time())
         self.st = st
 
     def _save(self) -> None:
@@ -80,6 +89,8 @@ class DemoDriver(RouterDriverBase):
             a["bytes_out"] += down
             a["bytes_in"] += up
             a["uptime"] += elapsed
+            if elapsed >= 1:
+                a["rate_down"], a["rate_up"] = int(down * 8 / elapsed), int(up * 8 / elapsed)
             u["bytes_out"] += down
             u["bytes_in"] += up
             u["uptime"] += elapsed
@@ -137,8 +148,10 @@ class DemoDriver(RouterDriverBase):
         if "|first=" not in u["comment"]:
             first = datetime.now(timezone.utc)
             u["comment"] += "|tz=UTC|first=" + first.strftime("%Y-%m-%d %H:%M:%S")
-            if prof.get("validity", 0):
-                exp = first + timedelta(seconds=prof["validity"])
+            m = re.search(r"\|add=(\d+)", u["comment"])
+            total = prof.get("validity", 0) + (int(m.group(1)) if m else 0)
+            if total:
+                exp = first + timedelta(seconds=total)
                 u["exp_ts"] = exp.timestamp()
                 u["comment"] += f"|xts={int(exp.timestamp())}"
         sid = f"*{self.st['seq']:X}"
@@ -184,14 +197,11 @@ class DemoDriver(RouterDriverBase):
         return {"date": now.strftime("%Y-%m-%d"), "time": now.strftime("%H:%M:%S"), "timezone": "UTC"}
 
     def ensure_profile(self, spec: ProfileSpec) -> None:
-        down = spec.rate_limit.split("/")[-1]
-        mult = {"k": 1_000, "M": 1_000_000, "G": 1_000_000_000}
-        try:
-            bps = int(float(down[:-1]) * mult[down[-1]]) if down[-1] in mult else int(down)
-        except (ValueError, IndexError):
-            bps = 2_000_000
+        base = spec.rate_limit.split(" ")[0]  # "up/down [rafale] [seuil] [durée] [priorité] [garanti]"
+        bps = parse_rate(base.partition("/")[2]) or 2_000_000
         self.st["profiles"][spec.name] = {
             "rate_limit": spec.rate_limit,
+            "parent_queue": spec.parent_queue or self.st["profiles"].get(spec.name, {}).get("parent_queue", ""),
             "shared_users": spec.shared_users,
             "validity": spec.validity_seconds,
             "lock_mac": spec.lock_mac,
@@ -305,6 +315,86 @@ class DemoDriver(RouterDriverBase):
         self._save()
         return changed
 
+    def renew_user(self, name, validity_seconds, profile, limit_uptime_seconds, limit_bytes_total, old_validity_seconds):
+        """Équivalent du script hps-renew."""
+        u = self.st["users"].get(name)
+        if not u:
+            return "absent"
+        if profile not in self.st["profiles"]:
+            raise RouterError(f"input does not match any value of profile ({profile})")
+        c = u["comment"]
+        base = c.split("|", 1)[0]
+        mac = re.search(r"\|mac=([^|]*)", c)
+        mac_part = f"|mac={mac.group(1)}" if mac else ""
+        res = ""
+        if "|expired=" in c:
+            u.update(disabled=False, comment=base + mac_part, exp_ts=None)
+            res = "reset"
+        elif (x := re.search(r"\|xts=(\d+)", c)):
+            now = int(time.time())
+            nx = max(int(x.group(1)), now) + int(validity_seconds)
+            u["comment"] = c[:x.start()] + c[x.end():] + f"|xts={nx}"
+            u["exp_ts"] = nx
+            res = f"extended={nx}"
+        else:
+            a = re.search(r"\|add=(\d+)", c)
+            add = int(old_validity_seconds) + (int(a.group(1)) if a else 0)
+            u["comment"] = (c[:a.start()] + c[a.end():] if a else c) + f"|add={add}"
+            res = "added"
+        u.update(profile=profile, limit_uptime=limit_uptime_seconds, limit_bytes=limit_bytes_total)
+        if res != "added":
+            u.update(uptime=0, bytes_in=0, bytes_out=0)
+        self._save()
+        return res
+
+    # --- supervision WAN simulée (mode démonstration uniquement) ---
+    def _advance_ifaces(self) -> None:
+        now = time.time()
+        dt = max(0.0, min(now - self.st.get("ifaces_at", now), 3600))
+        self.st["ifaces_at"] = now
+        clients = len(self.st["active"])
+        for name, i in self.st["ifaces"].items():
+            if not i.get("mbps"):
+                continue
+            share = 0.75 if name == "ether1" else 0.25
+            down = (2 + clients * random.uniform(0.4, 1.6)) * share * 1_000_000 / 8  # octets/s
+            down = min(down, i["mbps"] * 1_000_000 / 8 * 0.9)
+            i["rx"] += int(down * dt)
+            i["tx"] += int(down * dt * random.uniform(0.08, 0.15))
+
+    def interface_stats(self):
+        self._advance_ifaces()
+        self._save()
+        return {n: {"rx_bytes": i["rx"], "tx_bytes": i["tx"], "running": i["running"], "disabled": False, "type": i["type"]}
+                for n, i in self.st["ifaces"].items()}
+
+    def ping(self, address, count=3, routing_table=""):
+        if routing_table:
+            link = "ether2" if routing_table.endswith("2") else "ether1"
+        else:  # table principale : la route par défaut bascule sur le premier lien disponible
+            link = "ether1" if self.st["ifaces"]["ether1"]["running"] else "ether2"
+        if not self.st["ifaces"][link]["running"]:
+            return {"sent": count, "received": 0, "loss_pct": 100, "avg_ms": None}
+        lost = sum(random.random() < 0.02 for _ in range(count))
+        base = 32 if link == "ether1" else 41
+        return {"sent": count, "received": count - lost, "loss_pct": round(100 * lost / count),
+                "avg_ms": round(base + random.uniform(-8, 25), 1) if lost < count else None}
+
+    def routing_tables(self):
+        return ["main"] + (["hps-wan1", "hps-wan2"] if self.st.get("multiwan") else [])
+
+    def default_routes(self):
+        return [{"gateway": "100.64.0.1", "interface": "ether1", "distance": 1, "active": True, "routing_table": "main", "comment": ""},
+                {"gateway": "192.168.1.1", "interface": "ether2", "distance": 2, "active": False, "routing_table": "main", "comment": ""}]
+
+    def dhcp_clients(self):
+        return [{"interface": "ether1", "gateway": "100.64.0.1", "address": "100.79.12.34/10", "status": "bound"},
+                {"interface": "ether2", "gateway": "192.168.1.1", "address": "192.168.1.20/24", "status": "bound"}]
+
+    def download_test(self, url, timeout=60):
+        mbps = random.uniform(60, 180)
+        return {"bytes": 25_000_000, "seconds": round(200 / mbps, 2)}
+
     def unbind_mac(self, name: str) -> None:
         import re
 
@@ -314,6 +404,50 @@ class DemoDriver(RouterDriverBase):
             u["comment"] = re.sub(r"\|mac=[^|]*", "", u["comment"])
             self._drop_sessions(name)
         self._save()
+
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        if name in self.st["users"]:
+            self.st["users"][name]["profile"] = profile
+            self._save()
+
+    def queues(self) -> list[dict]:
+        self.tick()
+        self._save()
+        out = [dict(q) for q in self.st.setdefault("queues", {}).values()]
+        total_up = total_down = 0
+        for a in self.st["active"].values():
+            prof = self.st["profiles"].get(self.st["users"].get(a["user"], {}).get("profile", ""), {})
+            down, up = a.get("rate_down", 0), a.get("rate_up", 0)
+            total_down, total_up = total_down + down, total_up + up
+            out.append({"name": f"<hotspot-{a['user']}>", "target": f"{a['address']}/32", "parent": prof.get("parent_queue") or "none",
+                        "max_limit": prof.get("rate_limit", "").split(" ")[0], "rate_up": up, "rate_down": down,
+                        "dynamic": True, "disabled": False})
+        for q in out:
+            if not q["dynamic"]:
+                q["rate_up"], q["rate_down"] = total_up, total_down
+        return out
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        self.st.setdefault("queues", {})[name] = {"name": name, "target": target, "parent": "none", "max_limit": max_limit,
+                                                   "rate_up": 0, "rate_down": 0, "dynamic": False, "disabled": False}
+        self._save()
+
+    def remove_queue(self, name: str) -> None:
+        self.st.setdefault("queues", {}).pop(name, None)
+        for p in self.st["profiles"].values():
+            if p.get("parent_queue") == name:
+                p["parent_queue"] = ""
+        self._save()
+
+    def hotspot_interface(self, server: str) -> str:
+        return "bridge-hotspot"
+
+    def export_config(self) -> str:
+        lines = ["# ROUTEUR SIMULÉ (mode démonstration) : export fictif", "/ip hotspot user profile"]
+        lines += [f'add name={n} rate-limit="{p["rate_limit"]}" shared-users={p["shared_users"]}' for n, p in self.st["profiles"].items()]
+        lines += ["/system script"] + [f"add name={n}" for n in self.st["scripts"]]
+        return "\n".join(lines) + "\n"
 
     def hotspot_log(self) -> list[dict]:
         return list(self.st["log"][-200:])

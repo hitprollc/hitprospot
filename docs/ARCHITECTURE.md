@@ -72,14 +72,19 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 |---|---|
 | `users` | Comptes (admin, opérateur, revendeur), langue, lien revendeur |
 | `sites` | Points de distribution |
-| `routers` | Connexion API (mot de passe chiffré), WireGuard (IP, clés), hotspot, état synchronisé (`stats` JSON), surcharge du portail |
+| `routers` | Connexion API (mot de passe chiffré), accès `wireguard` ou `lan` (mode local), WireGuard (IP, clés), hotspot, état synchronisé (`stats` JSON), surcharge du portail |
 | `plans` | Validité, temps cumulé, quota, vitesses, appareils, prix HTG / USD, visibilité |
 | `voucher_batches` | Lots générés (paramètres, routeur, revendeur, nombre envoyé) |
 | `vouchers` | Code, mot de passe, statut (`new`, `active`, `expired`, `disabled`, `deleted`), prix figé, 1re connexion, expiration, consommation, dernière MAC |
-| `sales` | Une vente par voucher (canal, montants HTG / USD, commission, paiement) |
-| `resellers` | Commission %, solde dû |
+| `sales` | Une vente initiale par code + une vente par renouvellement (canal, montants HTG / USD, commission, paiement) |
+| `renewals` | Renouvellements (forfait, ancien état, nouvelle échéance, canal, paiement, revendeur, état d'application sur le routeur) |
+| `resellers` | Commission % (par défaut et par forfait), mode prépayé / postpayé, portefeuille, crédit autorisé, solde dû, permissions |
+| `reseller_transactions` | Historique de chaque mouvement revendeur (recharge, achat de codes, vente, règlement, ajustement, remboursement) avec solde après opération |
 | `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |
 | `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
+| `notifications` | Journal des notifications WhatsApp (type, routeur, destinataire masqué, statut, erreur Meta) |
+| `wan_links`, `wan_samples`, `wan_outages`, `speed_tests` | Liens Internet (Starlink) par routeur, relevés débit/latence/perte, coupures, tests de débit |
+| `backup_runs` | Historique des sauvegardes chiffrées : statut, taille, SHA-256, fichier local, clé S3, erreurs |
 | `audit_logs` | Journal des actions sensibles |
 | `demo_state` | État du routeur simulé |
 

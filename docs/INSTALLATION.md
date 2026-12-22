@@ -108,6 +108,52 @@ L'API de santé doit répondre avec `status: ok` ; vérifiez aussi `demo_mode: f
 
 WireGuard sert à joindre le routeur derrière Starlink depuis le VPS. Le trafic Internet des clients sort normalement via Starlink, sans transiter par le VPS. Un serveur local peut joindre directement RouterOS, mais un installateur local de production distinct, sans WireGuard, n'est pas fourni par cette version.
 
+### Mode local : mini-PC sans VPS
+
+Alternative au VPS : HitProSpot tourne sur un mini-PC (Ubuntu 22.04/24.04, 4 Go de RAM, SSD)
+branché au réseau d'administration du MikroTik. Pas de VPS, pas de WireGuard ; l'API REST du
+MikroTik n'est ouverte qu'à l'IP du mini-PC.
+
+```
+Starlink ── MikroTik ether1 (WAN)
+            ├─ ether2 : hotspot → TP-Link EAP225 → clients
+            └─ ether3 (bridge LAN 192.168.88.0/24) → mini-PC 192.168.88.10 (IP fixe)
+```
+
+```bash
+git clone https://github.com/hitprollc/hitprospot.git && cd hitprospot
+sudo bash deploy/install.sh --local
+```
+
+Le script demande l'IP fixe du mini-PC (réservez-la dans *IP > DHCP Server > Leases > Make
+Static*), configure `HPS_DEPLOY_MODE=local`, et Caddy sert :
+
+* l'administration en HTTPS sur `https://<IP du mini-PC>` (certificat de l'autorité interne de
+  Caddy : acceptez l'avertissement du navigateur la première fois) ;
+* les pages des clients (portail, achat, statut) en HTTP sur le réseau local.
+
+Ensuite : *Routeurs* > *Ajouter* avec l'IP locale du MikroTik (ex. `192.168.88.1`), puis collez le
+**script de provisionnement** (utilisateur API + `www-ssl` limité à l'IP du mini-PC, sans tunnel)
+et le **script hotspot** (le portail du mini-PC est ajouté au walled garden). Dans le script
+*Sécurité*, une exception laisse les clients joindre le portail du mini-PC en HTTP malgré
+l'isolation des réseaux privés.
+
+Limites du mode local :
+
+* Paiements en ligne : le mini-PC n'a pas d'adresse publique, donc aucun webhook entrant. Les
+  retours navigateur passent sur le réseau local et la confirmation repose sur la revérification
+  périodique auprès du fournisseur : à valider avec de vrais identifiants avant de les proposer.
+  Vente par codes imprimés, revendeurs et renouvellement fonctionnent sans Internet entrant.
+* Accès à distance : l'administration n'est joignable que depuis le réseau local (ou un VPN
+  de votre choix).
+* Mini-PC éteint ou en panne : les codes déjà activés continuent d'expirer sur le MikroTik
+  (scripts `hps-expire`) ; ventes et synchronisation reprennent au redémarrage.
+* Sauvegardes : activez la copie S3 (*Sauvegardes*), le mini-PC étant le seul exemplaire des
+  données.
+
+Passer d'un mode à l'autre : chaque routeur a son propre *Accès* (WireGuard ou réseau local) dans
+sa fiche ; le mode de l'installation se règle par `HPS_DEPLOY_MODE` et `COMPOSE_FILE` dans `.env`.
+
 ## 4. Passer de la démo à la production
 
 1. Dans `.env` : `HPS_DEMO_MODE=false`.
@@ -234,9 +280,31 @@ Copiez régulièrement `/var/backups/hitprospot` hors du VPS (ordinateur, stocka
 
 ### Sauvegarde et restauration
 
-Conservez séparément, avec des permissions restrictives et un chiffrement adapté : les dumps PostgreSQL, `.env` (notamment `HPS_SECRET_KEY`), `/etc/wireguard/wg0.conf` et `/etc/hitprospot/wg/`. La sauvegarde automatique actuelle couvre uniquement PostgreSQL ; sans la clé de chiffrement d'origine, les identifiants chiffrés ne pourront pas être relus. Ne publiez ni fichiers de configuration réels, ni clés, ni scripts de provisionnement, ni dumps dans GitHub.
+Depuis le module 8, le menu **Sauvegardes** produit chaque jour une archive chiffrée `.hpsb`
+(base + configurations MikroTik + clé `HPS_SECRET_KEY`), sur le serveur et sur S3 : voir
+[UTILISATION.md, section 8](UTILISATION.md#8-sauvegardes-chiffrées). Le dump PostgreSQL en clair
+(cron `hps-backup`, 03:30) est conservé pour compatibilité. Conservez en plus, hors du serveur :
+la phrase secrète des sauvegardes, `.env`, `/etc/wireguard/wg0.conf` et `/etc/hitprospot/wg/`. Ne publiez ni fichiers de configuration réels, ni clés, ni scripts de provisionnement, ni dumps dans GitHub.
 
-Une restauration écrase les données courantes. Testez d'abord sur une instance séparée, effectuez une nouvelle sauvegarde et arrêtez les services qui écrivent dans la base avant de restaurer :
+Une restauration écrase les données courantes. Testez d'abord sur une instance séparée, effectuez une nouvelle sauvegarde et arrêtez les services qui écrivent dans la base avant de restaurer.
+
+Archive chiffrée `.hpsb` (recommandé) :
+
+```bash
+cd /opt/hitprospot
+sudo cp hitprospot-AAAAMMJJ-HHMMSS-N.hpsb /var/backups/hitprospot/
+sudo docker compose stop api worker
+sudo docker compose run --rm -e HPS_RUN_MIGRATIONS=0 api python -m app.cli restore /backups/hitprospot-AAAAMMJJ-HHMMSS-N.hpsb
+sudo docker compose up -d
+```
+
+La commande demande la phrase secrète, vérifie l'empreinte de chaque fichier, refuse une archive
+créée par une version plus récente, puis demande de taper `RESTAURER`. Si la clé
+`HPS_SECRET_KEY` du serveur diffère de celle de l'archive (nouveau serveur), récupérez-la avec
+`python -m app.cli extract <archive> /tmp/hps-restore` et remplacez-la dans `.env` avant de
+redémarrer. Le même dossier reçoit l'export `/export` de chaque MikroTik (`.rsc`).
+
+Ancien dump PostgreSQL en clair :
 
 ```bash
 cd /opt/hitprospot

@@ -55,13 +55,21 @@ simulés), concurrence PostgreSQL, synchro VPS absent, horloge fausse, verrou MA
 
 | Élément | Pourquoi |
 |---|---|
-| Scripts `hps-start` / `hps-expire` / `hps-guard` | Syntaxe RouterOS (`:parse` avec arguments, `:timestamp`, `:tonsec`) vérifiée par la structure seulement |
+| Scripts `hps-start` / `hps-expire` / `hps-guard` / `hps-renew`, appel `POST /rest/execute` | Syntaxe RouterOS (`:parse` avec arguments, `:timestamp`, `:tonsec`) vérifiée par la structure seulement |
 | Verrou MAC (`mac-address` du code) et message du journal hotspot | Libellé exact des refus à confirmer pour le classement |
 | Script de protection (IPv6, FastTrack, TTL, isolation) | Dépend de la configuration réelle du routeur |
 | Épinglage du certificat `hps-api` RouterOS | Testé contre un certificat équivalent, pas contre RouterOS |
 | MonCash sandbox puis live | Identifiants marchands requis |
 | Stripe, PayPal, Cash App (Square) | Comptes de test requis |
 | NatCash | Documentation marchande officielle Natcom requise |
+| WhatsApp Business Cloud API | Compte Meta Business, numéro, jeton et modèle approuvé requis ; requêtes vérifiées par tests sans envoi réel |
+| Ping par lien (`/rest/ping` avec `routing-table`), test de débit (`/tool/fetch`) | Format des réponses REST RouterOS vérifié par tests unitaires, pas sur routeur |
+| File parente `hps-total`, `parent-queue` des profils, `rate-limit` complet (rafale, priorité, garanti), bascule FUP | Format RouterOS documenté, vérifié par tests sans routeur |
+| Export `/export` via `/rest/execute` (sauvegardes) | Capture de la sortie par `as-string` à confirmer sur RouterOS |
+| Image Docker avec `postgresql-client-16` (dépôt PGDG) | Construction de l'image non vérifiée dans cet environnement ; `pg_dump`/`pg_restore` testés sur PostgreSQL 16 local |
+| Stockage S3 | Compte et compartiment requis ; envoi vérifié par tests avec un client simulé |
+| Mode local : Caddy `tls internal` sur une IP, accès direct à l'API, exception portail du script Sécurité | Vérifié par tests (scripts générés) ; installation sur un vrai mini-PC non effectuée |
+| Script multi-WAN (failover récursif, PCC) | Généré, jamais appliqué automatiquement ; à coller en Safe Mode et tester en débranchant un Starlink |
 
 ## 5. Protocole de validation sur MikroTik physique
 
@@ -112,6 +120,42 @@ Notez pour chaque étape : OK / KO + capture.
 20. MonCash sandbox : achat depuis le portail ; le code s'affiche ; fermer la page avant la fin et
     vérifier la récupération par numéro de téléphone ; **Historique** de la commande complet.
 21. Rafraîchir plusieurs fois l'URL de retour : toujours un seul code.
+
+**Renouvellement (module 2)**
+22. Code en cours : **Renouveler** → `/ip hotspot user print detail where name=<code>` montre `xts=`
+    repoussé de la durée du forfait ; `/system scheduler print where name~"hps-exp"` montre un
+    intervalle égal au temps restant. Le code expire à la nouvelle échéance.
+23. Code expiré : **Renouveler** → le code est réactivé sans `first=`/`expired=` ; la connexion
+    fonctionne et l'échéance repart de cette connexion.
+24. Code jamais utilisé, renouvelé avec un autre forfait : à la 1re connexion, `xts=` = maintenant
+    + durée du nouveau forfait + durée de l'ancien.
+25. Débrancher le tunnel WireGuard, renouveler : le renouvellement reste « En attente » ;
+    rebrancher : appliqué à la synchro suivante.
+
+**Starlink / multi-WAN (modules 5-6)**
+26. *Internet / Starlink* > **Détecter** : chaque Starlink apparaît (interface + passerelle).
+27. Après 2 cycles, débit ↓/↑ proche de *Interfaces* dans Winbox ; latence et perte cohérentes
+    avec `/ping 1.1.1.1 routing-table=hps-wan1`.
+28. **Test de débit** pendant une faible charge : résultat ≈ speedtest Starlink ; refusé si le
+    lien est déjà chargé à plus de 50 %.
+29. Script **Multi-WAN** en Safe Mode, débrancher le Starlink principal : les clients basculent
+    en moins de 30 s, une coupure apparaît dans *Interruptions* ; rebrancher : retour au principal.
+
+**Bande passante (module 7)**
+30. *Bande passante* > **Activer** : `/queue simple print` montre `hps-total` (max-limit = capacité
+    × 90 %) et les files `<hotspot-CODE>` avec `parent=hps-total`.
+31. Forfait avec rafale 8M : `/tool bandwidth-test` ou un téléchargement montre ~8 Mb/s quelques
+    secondes puis le débit du forfait.
+32. Forfait FUP 0,1 Go : après 100 Mo, le code passe sur `hps-<forfait>-fup` et le débit baisse ;
+    vérifier aussi que `bytes-in/out` de `/ip hotspot user` progressent pendant la session (sinon
+    le seuil n'est vu qu'à la déconnexion).
+
+**Mode local (module 9)**
+33. `sudo bash deploy/install.sh --local` sur le mini-PC ; `https://<IP>` ouvre l'administration
+    (certificat interne), `http://<IP>/buy/<id>` s'ouvre depuis un téléphone du hotspot.
+34. Script de provisionnement local : *Tester* répond ; depuis une autre machine du LAN,
+    `curl -k https://192.168.88.1/rest/system/resource` est refusé (www-ssl limité au mini-PC).
+35. Éteindre le mini-PC pendant qu'un code est actif : le code expire quand même à l'heure prévue.
 
 ## 6. Risques restants
 

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -114,6 +115,8 @@ class Router(TimestampMixin, Base):
     api_username: Mapped[str] = mapped_column(String(64), default="hitprospot")
     api_password_enc: Mapped[str] = mapped_column(Text, default="")
     # WireGuard
+    # Accès à l'API du routeur : "wireguard" (tunnel vers le VPS) ou "lan" (mini-PC sur le même réseau)
+    access: Mapped[str] = mapped_column(String(10), default="wireguard", server_default="wireguard")
     wg_ip: Mapped[str | None] = mapped_column(String(45), unique=True)
     wg_public_key: Mapped[str] = mapped_column(String(64), default="")
     wg_private_key_enc: Mapped[str] = mapped_column(Text, default="")
@@ -152,6 +155,17 @@ class Plan(TimestampMixin, Base):
     shared_users: Mapped[int] = mapped_column(Integer, default=1)  # appareils simultanés par code
     # Anti-partage : le code est lié à l'adresse MAC du 1er appareil (appliqué par le MikroTik)
     lock_mac: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Bande passante avancée (module 7), traduite dans le rate-limit du profil MikroTik
+    priority: Mapped[int] = mapped_column(Integer, default=8, server_default="8")  # 1 = la plus haute
+    burst_down: Mapped[str] = mapped_column(String(16), default="", server_default="")  # "" = pas de rafale
+    burst_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    burst_time: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # secondes
+    min_down: Mapped[str] = mapped_column(String(16), default="", server_default="")  # débit garanti (limit-at)
+    min_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Usage raisonnable : au-delà de fup_bytes consommés, le code passe au débit réduit
+    fup_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    fup_rate_down: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    fup_rate_up: Mapped[str] = mapped_column(String(16), default="", server_default="")
     price_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     price_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -162,6 +176,10 @@ class Plan(TimestampMixin, Base):
     @property
     def profile_name(self) -> str:
         return f"hps-{self.code}"
+
+    @property
+    def fup_profile_name(self) -> str:
+        return f"hps-{self.code}-fup"
 
 
 class Reseller(TimestampMixin, Base):
@@ -174,6 +192,32 @@ class Reseller(TimestampMixin, Base):
     balance_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # montant dû par le revendeur
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # postpaid : le revendeur reverse les ventes après coup (solde dû)
+    # prepaid  : son portefeuille est débité à la création des codes (prix - commission)
+    billing_mode: Mapped[str] = mapped_column(String(10), default="postpaid", server_default="postpaid")
+    wallet_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    credit_limit_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    plan_commissions: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {"<plan_id>": pourcentage}
+    permissions: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # voir services/resellers.py
+
+
+class ResellerTransaction(Base):
+    """Mouvement du portefeuille (prépayé) ou du solde dû (postpayé) d'un revendeur."""
+
+    __tablename__ = "reseller_transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reseller_id: Mapped[int] = mapped_column(ForeignKey("resellers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # topup | purchase | sale | settlement | adjustment | refund | renewal
+    account: Mapped[str] = mapped_column(String(10), default="wallet")  # wallet | balance
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # effet signé sur le compte
+    commission_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    wallet_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("voucher_batches.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class VoucherBatch(Base):
@@ -219,6 +263,9 @@ class Voucher(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_mac: Mapped[str] = mapped_column(String(32), default="")
     bound_mac: Mapped[str] = mapped_column(String(32), default="", server_default="")  # MAC verrouillée
+    # revendeur prépayé : déjà débité à la création (la vente n'augmente pas son solde dû)
+    reseller_paid: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    fup_applied: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # débit réduit (FUP)
     bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
     bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)
@@ -233,8 +280,14 @@ class Sale(Base):
     """Une vente = un voucher activé (1re connexion) ou payé en ligne."""
 
     __tablename__ = "sales"
+    __table_args__ = (
+        # une seule vente « initiale » par code ; chaque renouvellement crée sa propre vente
+        Index("uq_sales_voucher_initial", "voucher_id", unique=True,
+              postgresql_where=text("renewal_id IS NULL"), sqlite_where=text("renewal_id IS NULL")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
-    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), unique=True)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"), index=True)
+    renewal_id: Mapped[int | None] = mapped_column(ForeignKey("renewals.id", ondelete="SET NULL"), unique=True)
     plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
     router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
     reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"), index=True)
@@ -269,6 +322,8 @@ class Payment(TimestampMixin, Base):
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
     # un paiement confirmé donne droit à UN SEUL code (contrainte d'unicité en base)
     voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    # paiement d'un renouvellement : le code existant est prolongé au lieu d'en créer un nouveau
+    renew_voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
     # jeton secret donnant accès à la page de résultat (affichage du code)
     access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")
@@ -278,7 +333,128 @@ class Payment(TimestampMixin, Base):
 
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
-    voucher: Mapped[Voucher | None] = relationship()
+    voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
+
+
+class Renewal(Base):
+    """Renouvellement d'un code existant (le client garde son code).
+
+    Enregistré d'abord en base (avec la vente), puis appliqué sur le MikroTik. Si le routeur est
+    injoignable, le renouvellement reste « pending » et le worker le réapplique à chaque cycle.
+    """
+
+    __tablename__ = "renewals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voucher_id: Mapped[int] = mapped_column(ForeignKey("vouchers.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    previous_plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
+    previous_status: Mapped[str] = mapped_column(String(20), default="")
+    previous_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    new_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    validity_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    channel: Mapped[str] = mapped_column(String(20), default="manual")  # manual | reseller | <fournisseur de paiement>
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), unique=True)
+    reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending | applied | failed
+    mode: Mapped[str] = mapped_column(String(12), default="")  # extended | reset | added | repushed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    voucher: Mapped[Voucher] = relationship()
+    plan: Mapped[Plan] = relationship(foreign_keys=[plan_id])
+
+
+class Notification(Base):
+    """Journal des notifications envoyées (WhatsApp) : alertes routeur, saturation, rapports."""
+
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20), default="whatsapp")
+    kind: Mapped[str] = mapped_column(String(30), index=True)  # router_down | router_up | saturation | daily_report | test
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(40), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="sent")  # sent | failed | skipped
+    provider_id: Mapped[str] = mapped_column(String(128), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    dedup_key: Mapped[str] = mapped_column(String(80), default="", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class WanLink(Base):
+    """Connexion Internet d'un routeur (Starlink ou autre) : supervision et répartition multi-WAN."""
+
+    __tablename__ = "wan_links"
+    __table_args__ = (UniqueConstraint("router_id", "interface", name="uq_wan_router_interface"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    interface: Mapped[str] = mapped_column(String(60))
+    gateway: Mapped[str] = mapped_column(String(64), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="starlink")  # starlink | fibre | 4g | autre
+    role: Mapped[str] = mapped_column(String(10), default="primary")  # primary | backup | balance
+    priority: Mapped[int] = mapped_column(Integer, default=1)  # ordre de secours (1 = principal)
+    weight: Mapped[int] = mapped_column(Integer, default=1)  # part de la répartition de charge
+    capacity_down_mbps: Mapped[int] = mapped_column(Integer, default=0)
+    capacity_up_mbps: Mapped[int] = mapped_column(Integer, default=0)
+    ping_target: Mapped[str] = mapped_column(String(64), default="1.1.1.1")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # état courant (dernière mesure)
+    online: Mapped[bool | None] = mapped_column(Boolean)
+    rx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    tx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    loss_pct: Mapped[float | None] = mapped_column(Float)
+    last_rx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_tx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_sample_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WanSample(Base):
+    """Mesure périodique d'un lien (débit moyen depuis la mesure précédente, latence, perte)."""
+
+    __tablename__ = "wan_samples"
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    rx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    tx_bps: Mapped[int] = mapped_column(BigInteger, default=0)
+    rx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)  # consommés depuis la mesure précédente
+    tx_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    loss_pct: Mapped[float | None] = mapped_column(Float)
+    up: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    __table_args__ = (Index("ix_wan_samples_link_ts", "link_id", "ts"),)
+
+
+class WanOutage(Base):
+    __tablename__ = "wan_outages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(120), default="")
+
+
+class SpeedTest(Base):
+    __tablename__ = "speed_tests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int | None] = mapped_column(ForeignKey("wan_links.id", ondelete="CASCADE"), index=True)
+    router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    down_mbps: Mapped[float | None] = mapped_column(Float)
+    bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    seconds: Mapped[float] = mapped_column(Float, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok | failed | skipped
+    error: Mapped[str] = mapped_column(Text, default="")
 
 
 class PaymentEvent(Base):
@@ -331,3 +507,22 @@ class DemoState(Base):
     __tablename__ = "demo_state"
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), primary_key=True)
     state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class BackupRun(Base):
+    """Sauvegarde chiffrée (base PostgreSQL + configurations MikroTik), locale et/ou S3."""
+
+    __tablename__ = "backup_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(10), default="auto")  # auto | manual
+    status: Mapped[str] = mapped_column(String(10), default="running")  # running | ok | partial | failed
+    filename: Mapped[str] = mapped_column(String(120), default="")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    local_path: Mapped[str] = mapped_column(String(255), default="")  # "" = supprimé (rétention)
+    s3_key: Mapped[str] = mapped_column(String(255), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # routeurs exportés, révision, tailles
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

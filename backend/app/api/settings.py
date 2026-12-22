@@ -6,7 +6,7 @@ from ..db import get_db
 from ..deps import admin_only, any_user
 from ..models import User
 from ..payments.registry import PROVIDERS, get_provider
-from ..services import integrations
+from ..services import deploy, integrations
 from ..services.audit import audit
 from ..services.settings_store import DEFAULTS, all_settings, set_setting
 
@@ -21,6 +21,8 @@ def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
         **all_settings(db),
         "system": {
             "demo_mode": s.demo_mode,
+            "deploy_mode": deploy.mode(),
+            "local_server_ip": deploy.local_server_ip(db),
             "public_url": integrations.public_url(db),
             "wg_configured": bool(wg["server_public_key"] and wg["endpoint"]),
             "wg_endpoint": wg["endpoint"],
@@ -33,6 +35,8 @@ def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
 
 @router.put("/{key}")
 def write_setting(key: str, value: dict = Body(...), db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    if key == "bandwidth":  # reflète l'état réel du routeur : modifié uniquement par /api/bandwidth
+        raise HTTPException(400, "Réglage géré depuis la page Bande passante")
     if key not in DEFAULTS:
         raise HTTPException(404, "Paramètre inconnu")
     audit(db, me, "settings", "setting", key)

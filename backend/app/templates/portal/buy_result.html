@@ -5,6 +5,7 @@
 <body><div class="card">{% include "portal/_brand.html" %}
 {% if voucher %}
 <p class="sub">Paiement reçu / Peman resevwa / Payment received</p>
+{% if renewal %}<p class="sub" style="text-align:center"><b>Code renouvelé / Kòd la renouvle / Code renewed</b>{% if renewal.status == 'pending' %}<br>Activation sur le routeur en cours… / Y ap aktive l… / Activating…{% endif %}</p>{% endif %}
 <div style="text-align:center;font-size:38px;font-weight:800;letter-spacing:6px;padding:18px;border:2px dashed var(--p);border-radius:16px">{{ voucher.code }}</div>
 {% if voucher.password != voucher.code %}<p class="sub" style="text-align:center">Mot de passe : <b>{{ voucher.password }}</b></p>{% endif %}
 <p class="sub" style="text-align:center">{{ plan_summary }}</p>

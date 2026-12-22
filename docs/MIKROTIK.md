@@ -103,17 +103,19 @@ probabilité, pas une preuve. Ces mesures découragent le partage, elles ne l'em
 
 ## Expiration autonome (VPS non nécessaire)
 
-HitProSpot installe sur le routeur trois scripts (`/system script`) et un planificateur :
+HitProSpot installe sur le routeur quatre scripts (`/system script`) et un planificateur :
 
 | Élément | Rôle |
 |---|---|
 | `hps-start` | appelé par le profil à la connexion : marque la 1re connexion, lie l'appareil si demandé, crée le planificateur `hps-exp-<code>` |
 | `hps-expire` | à l'échéance : **désactive** le code (sans le supprimer), coupe la session, efface les cookies, note `expired=` |
 | `hps-guard` (chaque minute + au démarrage) | filet de sécurité : expire tout code dont l'échéance est passée, et démarre les codes mis en attente |
+| `hps-renew` | appelé par le VPS (`POST /rest/execute`) pour renouveler un code : repousse `xts=` et recrée le planificateur, réactive un code expiré, ou met de côté la durée (`add=`) d'un code pas encore utilisé |
 
 Le commentaire de chaque code sert d'**historique persistant** (configuration du routeur, conservée
 au redémarrage et après une coupure de courant) : `first=` (1re connexion), `xts=` (échéance,
-secondes Unix), `mac=` (appareil lié), `expired=` (date d'expiration). Si le VPS est injoignable
+secondes Unix), `mac=` (appareil lié), `expired=` (date d'expiration), `add=` (durée achetée en
+renouvellement, ajoutée à la 1re connexion). Si le VPS est injoignable
 pendant toute la validité d'un code, la vente et l'expiration sont enregistrées dès son retour,
 puis le code est retiré du routeur. Aucun doublon : une vente par code.
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..mikrotik.base import HotspotUserSpec, ProfileSpec, RouterError, format_ros_duration
 from ..mikrotik.factory import get_driver
 from ..mikrotik.scripts import GUARD_SCHEDULER, ROUTER_SCRIPTS, SCRIPT_POLICY, on_login_script
+from .bandwidth import parent_for, rate_limit
 from ..models import Plan, Reseller, Router, User, Voucher, VoucherBatch
 
 CHARSETS = {
@@ -20,17 +21,26 @@ CHARSETS = {
 MAX_BATCH = 2000
 
 
-def profile_spec(plan: Plan) -> ProfileSpec:
+def profile_spec(plan: Plan, parent_queue: str = "", fup: bool = False) -> ProfileSpec:
     cookie = format_ros_duration(min(plan.validity_seconds, 86400 * 30)) if plan.validity_seconds else "1d"
     return ProfileSpec(
-        name=plan.profile_name,
-        rate_limit=f"{plan.rate_up}/{plan.rate_down}",
+        name=plan.fup_profile_name if fup else plan.profile_name,
+        rate_limit=rate_limit(plan, fup),
+        parent_queue=parent_queue,
         shared_users=max(1, plan.shared_users),
         validity_seconds=plan.validity_seconds,
         on_login=on_login_script(plan.validity_seconds, plan.lock_mac),
         mac_cookie_timeout=cookie,
         lock_mac=plan.lock_mac,
     )
+
+
+def ensure_profiles(db: Session, drv, router: Router | None, plan: Plan, detach: bool = False) -> None:
+    """Profil du forfait (+ profil réduit d'usage raisonnable), rattaché à la file parente si active."""
+    parent = "none" if detach else parent_for(db, router)
+    drv.ensure_profile(profile_spec(plan, parent))
+    if plan.fup_bytes:
+        drv.ensure_profile(profile_spec(plan, parent, fup=True))
 
 
 def ensure_router_scripts(drv) -> None:
@@ -45,7 +55,7 @@ def sync_plan_to_router(db: Session, plan: Plan, router: Router) -> None:
     drv = get_driver(db, router)
     try:
         ensure_router_scripts(drv)
-        drv.ensure_profile(profile_spec(plan))
+        ensure_profiles(db, drv, router, plan)
     finally:
         drv.close()
 
@@ -89,7 +99,7 @@ def push_vouchers(db: Session, router: Router, vouchers: list[Voucher]) -> tuple
     try:
         ensure_router_scripts(drv)
         for p in plans.values():
-            drv.ensure_profile(profile_spec(p))
+            ensure_profiles(db, drv, router, p)
         results = dict(drv.add_users([user_spec(v, plans[v.plan_id], router) for v in vouchers]))
     except RouterError as e:
         for v in vouchers:
@@ -192,10 +202,18 @@ def generate_batch(
     note: str = "",
     push: bool = True,
 ) -> tuple[VoucherBatch, list[Voucher], list[str]]:
-    batch, vouchers = create_batch_records(
-        db, plan=plan, router=router, quantity=quantity, created_by=created_by, reseller=reseller,
-        prefix=prefix, code_length=code_length, charset=charset, same_password=same_password, note=note,
-    )
+    try:
+        batch, vouchers = create_batch_records(
+            db, plan=plan, router=router, quantity=quantity, created_by=created_by, reseller=reseller,
+            prefix=prefix, code_length=code_length, charset=charset, same_password=same_password, note=note,
+        )
+        if reseller and reseller.billing_mode == "prepaid":
+            from .resellers import charge_purchase
+
+            charge_purchase(db, reseller, plan, vouchers, created_by, batch_id=batch.id)
+    except Exception:
+        db.rollback()
+        raise
     db.commit()
 
     errors: list[str] = []

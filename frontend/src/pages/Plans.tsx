@@ -22,7 +22,7 @@ function DurationInput({ value, onChange, allowZero }: { value: number; onChange
   )
 }
 
-const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, lock_mac: false, price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#6366f1', sort_order: 0 }
+const EMPTY = { code: '', name: '', description: '', validity_seconds: 86400, uptime_limit_seconds: 0, data_limit_bytes: 0, rate_down: '2M', rate_up: '1M', shared_users: 1, lock_mac: false, priority: 8, burst_down: '', burst_up: '', burst_time: 0, min_down: '', min_up: '', fup_bytes: 0, fup_rate_down: '', fup_rate_up: '', price_htg: 0, price_usd: 0, is_active: true, is_public: true, color: '#6366f1', sort_order: 0 }
 
 export default function Plans() {
   const { t, lang, currency } = useI18n()
@@ -56,7 +56,7 @@ export default function Plans() {
             <div className="text-xs text-slate-400">{money(currency === 'USD' ? p.price_htg : p.price_usd, currency === 'USD' ? 'HTG' : 'USD', lang)}</div>
             <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
               <div><dt className="text-xs text-slate-500">{t('validity')}</dt><dd className="font-medium">{planDuration(p.validity_seconds, t)}</dd></div>
-              <div><dt className="text-xs text-slate-500">{t('speed')}</dt><dd className="font-medium">↓{rate(p.rate_down)} ↑{rate(p.rate_up)}</dd></div>
+              <div><dt className="text-xs text-slate-500">{t('speed')}</dt><dd className="font-medium">↓{rate(p.rate_down)} ↑{rate(p.rate_up)}{p.burst_down && <span className="text-xs text-slate-400"> ⚡{rate(p.burst_down)}</span>}{p.fup_bytes > 0 && <span className="text-xs text-slate-400"> · FUP</span>}</dd></div>
               <div><dt className="text-xs text-slate-500">{t('data_limit')}</dt><dd className="font-medium">{p.data_limit_bytes ? bytes(p.data_limit_bytes) : t('unlimited')}</dd></div>
               <div><dt className="text-xs text-slate-500">{t('devices')}</dt><dd className="font-medium">{p.shared_users}{p.lock_mac && ' 🔒'}</dd></div>
             </dl>
@@ -79,6 +79,23 @@ export default function Plans() {
             <Field label={t('lock_mac')} hint={form.shared_users === 1 ? t('lock_mac_hint') : t('lock_mac_needs_one')}><Toggle checked={!!form.lock_mac} onChange={(v) => form.shared_users === 1 && setForm({ ...form, lock_mac: v })} label={form.lock_mac ? '🔒' : '—'} /></Field>
             <Field label={`${t('speed')} ${t('download')}`} hint="512k, 2M, 10M"><Input value={form.rate_down} onChange={(e) => setForm({ ...form, rate_down: e.target.value })} /></Field>
             <Field label={`${t('speed')} ${t('upload')}`} hint="512k, 1M, 5M"><Input value={form.rate_up} onChange={(e) => setForm({ ...form, rate_up: e.target.value })} /></Field>
+            <details className="rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-800" open={!!(form.burst_down || form.burst_up || form.min_down || form.fup_bytes || form.priority !== 8)}>
+              <summary className="cursor-pointer text-sm font-medium">{t('bw_advanced')}</summary>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <Field label={t('bw_priority')} hint={t('bw_priority_hint')}><Select value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}>
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}{n === 1 ? ` · ${t('bw_highest')}` : n === 8 ? ` · ${t('bw_normal')}` : ''}</option>)}</Select></Field>
+                <Field label={t('bw_burst_time')} hint={t('bw_burst_hint')}><Input type="number" min={0} max={600} value={form.burst_time} onChange={(e) => setForm({ ...form, burst_time: Number(e.target.value) })} /></Field>
+                <Field label={`${t('bw_burst')} ↓`} hint={`${t('bw_empty_none')} · > ${form.rate_down}`}><Input value={form.burst_down} placeholder="8M" onChange={(e) => setForm({ ...form, burst_down: e.target.value.trim() })} /></Field>
+                <Field label={`${t('bw_burst')} ↑`} hint={`${t('bw_empty_none')} · > ${form.rate_up}`}><Input value={form.burst_up} placeholder="2M" onChange={(e) => setForm({ ...form, burst_up: e.target.value.trim() })} /></Field>
+                <Field label={`${t('bw_min')} ↓`} hint={t('bw_min_hint')}><Input value={form.min_down} placeholder="512k" onChange={(e) => setForm({ ...form, min_down: e.target.value.trim() })} /></Field>
+                <Field label={`${t('bw_min')} ↑`}><Input value={form.min_up} placeholder="128k" onChange={(e) => setForm({ ...form, min_up: e.target.value.trim() })} /></Field>
+                <Field label={`${t('bw_fup')} (Go)`} hint={t('bw_fup_hint')}><Input type="number" min={0} step="0.5" value={form.fup_bytes / 1024 ** 3} onChange={(e) => setForm({ ...form, fup_bytes: Math.round(Number(e.target.value) * 1024 ** 3) })} /></Field>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label={`${t('bw_fup_rate')} ↓`}><Input value={form.fup_rate_down} placeholder="1M" disabled={!form.fup_bytes} onChange={(e) => setForm({ ...form, fup_rate_down: e.target.value.trim() })} /></Field>
+                  <Field label="↑"><Input value={form.fup_rate_up} placeholder="256k" disabled={!form.fup_bytes} onChange={(e) => setForm({ ...form, fup_rate_up: e.target.value.trim() })} /></Field>
+                </div>
+              </div>
+            </details>
             <Field label={`${t('price')} HTG`}><Input type="number" min={0} value={form.price_htg} onChange={(e) => setForm({ ...form, price_htg: e.target.value })} /></Field>
             <Field label={`${t('price')} USD`} hint={`≈ ${(Number(form.price_htg) / rateHtg).toFixed(2)} USD`}><Input type="number" min={0} step="0.01" value={form.price_usd} onChange={(e) => setForm({ ...form, price_usd: e.target.value })} /></Field>
             <Field label={t('description')} className="sm:col-span-2"><Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>

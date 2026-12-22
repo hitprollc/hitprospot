@@ -1,0 +1,7 @@
+# Mode local (module 9) : activé par COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml dans .env
+services:
+  caddy:
+    volumes:
+      - ./deploy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config

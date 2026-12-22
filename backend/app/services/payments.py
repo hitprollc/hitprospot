@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Payment, PaymentEvent, PaymentStatus, Plan, Router, Voucher, VoucherStatus, utcnow
+from ..models import Payment, PaymentEvent, PaymentStatus, Plan, Renewal, Router, Voucher, VoucherStatus, utcnow
 from ..payments.base import VerifyResult
 from .sync import record_sale
 from .vouchers import create_batch_records, push_vouchers
@@ -48,7 +48,8 @@ def record_error(db: Session, payment_id: int, event: str, error: Exception | st
         log.exception("journalisation du paiement %s", payment_id)
 
 
-def create_payment(db: Session, provider: str, plan: Plan, router: Router, currency: str, phone: str = "") -> Payment:
+def create_payment(db: Session, provider: str, plan: Plan, router: Router, currency: str, phone: str = "",
+                   renew_voucher: Voucher | None = None) -> Payment:
     amount = Decimal(plan.price_htg if currency == "HTG" else plan.price_usd)
     p = Payment(
         provider=provider,
@@ -59,6 +60,7 @@ def create_payment(db: Session, provider: str, plan: Plan, router: Router, curre
         router_id=router.id,
         payer_phone=phone,
         access_token=secrets.token_urlsafe(24),
+        renew_voucher_id=renew_voucher.id if renew_voucher else None,
     )
     db.add(p)
     db.flush()
@@ -92,6 +94,42 @@ def _issue_voucher(db: Session, p: Payment) -> Voucher:
     return v
 
 
+def _renewal_of(db: Session, p: Payment) -> Renewal | None:
+    return db.execute(select(Renewal).where(Renewal.payment_id == p.id)).scalar_one_or_none()
+
+
+def _delivered(db: Session, p: Payment) -> bool:
+    return bool(p.voucher_id) or (bool(p.renew_voucher_id) and _renewal_of(db, p) is not None)
+
+
+def _deliver(db: Session, p: Payment) -> None:
+    """Remet ce que le client a payé : un nouveau code, ou le renouvellement de son code."""
+    if p.renew_voucher_id:
+        from .renewals import create_renewal
+
+        v, plan = db.get(Voucher, p.renew_voucher_id), db.get(Plan, p.plan_id)
+        amount = {"amount_htg": p.amount, "amount_usd": Decimal("0")} if p.currency == "HTG" else \
+            {"amount_htg": Decimal("0"), "amount_usd": p.amount}
+        create_renewal(db, v, plan, channel=p.provider, payment=p, note=f"Paiement {p.provider} {p.order_id}", **amount)
+    else:
+        _issue_voucher(db, p)
+
+
+def _after_commit(db: Session, p: Payment) -> None:
+    if p.renew_voucher_id:
+        from .renewals import apply_now
+
+        ren = _renewal_of(db, p)
+        if ren and ren.status == "pending":
+            try:
+                apply_now(db, ren)
+            except Exception as e:  # le worker réessaiera
+                db.rollback()
+                log.warning("renouvellement du paiement %s différé : %s", p.order_id, e)
+    else:
+        _push_after_commit(db, p.voucher_id)
+
+
 def _push_after_commit(db: Session, voucher_id: int | None) -> None:
     """Envoie le code au routeur. En cas d'échec, la synchronisation du worker réessaiera."""
     if not voucher_id:
@@ -117,11 +155,11 @@ def fulfill(db: Session, payment: Payment, result: VerifyResult, keep_pending: b
     p = _locked(db, pid)
     try:
         if p.status == PaymentStatus.paid:
-            if not p.voucher_id:  # payé sans code (données antérieures) : on rattrape
-                _issue_voucher(db, p)
+            if not _delivered(db, p):  # payé sans code (données antérieures) : on rattrape
+                _deliver(db, p)
                 log_event(db, p.id, "voucher_recovered")
             db.commit()
-            _push_after_commit(db, p.voucher_id)
+            _after_commit(db, p)
             return p
         if result.raw:
             p.raw = {**(p.raw or {}), **result.raw}
@@ -149,13 +187,14 @@ def fulfill(db: Session, payment: Payment, result: VerifyResult, keep_pending: b
         previous = p.status
         p.status = PaymentStatus.paid
         p.completed_at = utcnow()
-        _issue_voucher(db, p)
-        log_event(db, p.id, "paid", reference=p.provider_reference, previous=previous.value)
+        _deliver(db, p)
+        log_event(db, p.id, "paid", reference=p.provider_reference, previous=previous.value,
+                  renewal=bool(p.renew_voucher_id))
         db.commit()
     except Exception as e:
         record_error(db, pid, "fulfill_error", e)
         raise
-    _push_after_commit(db, p.voucher_id)
+    _after_commit(db, p)
     return p
 
 
@@ -204,8 +243,11 @@ def check_pending(db: Session) -> int:
 
 def reconciliation_report(db: Session) -> dict:
     """Anomalies à surveiller (affichées dans Paiements en ligne > Réconciliation)."""
-    paid_no_voucher = db.execute(select(Payment).where(Payment.status == PaymentStatus.paid,
-                                                       Payment.voucher_id.is_(None))).scalars().all()
+    paid_no_voucher = [p for p in db.execute(select(Payment).where(Payment.status == PaymentStatus.paid,
+                                                                    Payment.voucher_id.is_(None))).scalars()
+                       if not _delivered(db, p)]
+    renewals_pending = db.execute(select(Renewal).where(Renewal.status.in_(["pending", "failed"]))
+                                  .order_by(Renewal.id)).scalars().all()
     not_pushed = db.execute(
         select(Payment, Voucher).join(Voucher, Voucher.id == Payment.voucher_id)
         .where(Payment.status == PaymentStatus.paid, Voucher.pushed.is_(False),
@@ -220,6 +262,8 @@ def reconciliation_report(db: Session) -> dict:
         "paid_without_voucher": [{"id": p.id, "order_id": p.order_id, "provider": p.provider} for p in paid_no_voucher],
         "voucher_not_on_router": [{"id": p.id, "order_id": p.order_id, "code": v.code, "error": v.push_error}
                                   for p, v in not_pushed],
+        "renewals_pending": [{"id": r.id, "voucher_id": r.voucher_id, "status": r.status, "attempts": r.attempts,
+                              "error": r.error, "created_at": r.created_at.isoformat()} for r in renewals_pending],
         "stale_pending": [{"id": p.id, "order_id": p.order_id, "provider": p.provider,
                            "created_at": p.created_at.isoformat()} for p in stale],
         "recent_errors": [{"payment_id": e.payment_id, "event": e.event, "detail": e.detail,
@@ -235,12 +279,12 @@ def reconcile(db: Session) -> dict:
         try:
             db.commit()
             p = _locked(db, pid)
-            if p.status == PaymentStatus.paid and not p.voucher_id:
-                _issue_voucher(db, p)
+            if p.status == PaymentStatus.paid and not _delivered(db, p):
+                _deliver(db, p)
                 log_event(db, p.id, "voucher_recovered")
                 db.commit()
                 out["recovered"] += 1
-                _push_after_commit(db, p.voucher_id)
+                _after_commit(db, p)
             else:
                 db.commit()
         except Exception as e:

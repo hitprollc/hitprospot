@@ -25,6 +25,7 @@ def security_script(
     ttl_enforce: bool = False,
     conn_limit: int = 300,
     mgmt_networks: str = "",
+    portal_ip: str = "",
 ) -> str:
     lan = lan_interface
     out = [
@@ -49,6 +50,11 @@ def security_script(
             "#    ce trafic (il reste dans le point d'acces). Plusieurs AP sur un bridge : isolez les ports avec",
             "#    /interface bridge port set [find interface=<port AP>] horizon=1",
         ]
+        if portal_ip:  # ajoutée APRÈS le blocage : place-before=0 la place donc au-dessus
+            out += [
+                f"#    Mode local : exception pour le portail du mini-PC HitProSpot ({portal_ip}, HTTP uniquement)",
+                f'/ip firewall filter add chain=forward in-interface={lan} dst-address={portal_ip} protocol=tcp dst-port=80 action=accept comment="HitProSpot: portail local" place-before=0',
+            ]
     if block_management:
         out += [
             "",

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import auth, dashboard, integrations, payments, plans, public, resellers, routers, sales, security, sessions, settings, sites, users, vouchers
+from .api import auth, backups, bandwidth, dashboard, integrations, payments, notifications, plans, public, renewals, reseller_portal, resellers, tickets, wan, routers, sales, security, sessions, settings, sites, users, vouchers
 from .config import get_settings
 from .db import SessionLocal
 from .seed import ensure_admin, seed_demo
@@ -43,7 +43,7 @@ if s.cors_list:
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 for m in (auth, users, sites, routers, plans, vouchers, sessions, sales, resellers, payments, dashboard, settings, integrations,
-          security, public):
+          security, reseller_portal, renewals, tickets, notifications, wan, bandwidth, backups, public):
     app.include_router(m.router)
 
 

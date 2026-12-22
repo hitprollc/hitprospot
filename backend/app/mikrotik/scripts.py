@@ -12,6 +12,8 @@ gérer, vendre et superviser (et sert de filet de sécurité lors de la synchro)
 """
 from __future__ import annotations
 
+import re
+
 from .base import format_ros_duration
 
 
@@ -38,7 +40,15 @@ HPS_START = r""":local id [/ip hotspot user find where name=$u]
     :local d [/system clock get date]
     :local t [/system clock get time]
     :if ([:find $c "|first="] = nil) do={ :set c ($c . "|first=" . $d . " " . $t) }
-    :if ([:tonum $v] = 0) do={
+    :local tv [:tonum $v]
+    :local ap [:find $c "|add="]
+    :if ($ap != nil) do={
+      :local r [:pick $c ($ap + 5) [:len $c]]
+      :local e [:find $r "|"]
+      :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+      :set tv ($tv + [:tonum $r])
+    }
+    :if ($tv = 0) do={
       /ip hotspot user set $id comment=$c
     } else={
       :if ($synced) do={
@@ -46,9 +56,9 @@ HPS_START = r""":local id [/ip hotspot user find where name=$u]
         :local sn ("hps-exp-" . $u)
         :if ([:len [/system scheduler find where name=$sn]] = 0) do={
           :local ev (":local f [:parse [/system script get hps-expire source]]; \$f u=\"" . $u . "\"")
-          /system scheduler add name=$sn start-date=$d start-time=$t interval=$vs on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
+          /system scheduler add name=$sn start-date=$d start-time=$t interval=[:totime $tv] on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
         }
-        /ip hotspot user set $id comment=($c . "|xts=" . ($now + [:tonum $v]))
+        /ip hotspot user set $id comment=($c . "|xts=" . ($now + $tv))
         :log info ("hitprospot: code " . $u . " active")
       } else={
         :if ([:find $c "|pend="] = nil) do={ :set c ($c . "|pend=" . $v . "/" . $vs) }
@@ -101,7 +111,75 @@ HPS_GUARD = r""":local synced true
 }
 """
 
-ROUTER_SCRIPTS = {"hps-start": HPS_START, "hps-expire": HPS_EXPIRE, "hps-guard": HPS_GUARD}
+# Renouvellement d'un code existant (appelé par le VPS via /execute) :
+# - code expiré (|expired=) : réactivé « comme neuf », le décompte reprend à la prochaine connexion ;
+# - code en cours (|xts=) : l'échéance est repoussée de v secondes (à partir de maintenant si déjà
+#   dépassée) et le scheduler recréé ; refusé si l'horloge n'est pas synchronisée ;
+# - code pas encore utilisé : le profil passe au nouveau forfait et la durée de l'ancien (ov) est
+#   mise de côté (|add=) : à la 1re connexion, validité = nouveau forfait + durées déjà achetées.
+# Le profil (vitesse) et les limites du nouveau forfait sont appliqués, les compteurs remis à zéro.
+# Affiche le résultat : absent | reset | added | unsynced | extended=<epoch>
+HPS_RENEW = r""":local res ""
+:local id [/ip hotspot user find where name=$u]
+:if ([:len $id] = 0) do={ :set res "absent" } else={
+  :local c [/ip hotspot user get $id comment]
+  :local base $c
+  :local bp [:find $c "|"]
+  :if ($bp != nil) do={ :set base [:pick $c 0 $bp] }
+  :local mac ""
+  :local mp [:find $c "|mac="]
+  :if ($mp != nil) do={
+    :local r [:pick $c ($mp + 5) [:len $c]]
+    :local e [:find $r "|"]
+    :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+    :set mac ("|mac=" . $r)
+  }
+  :local sn ("hps-exp-" . $u)
+  :local xp [:find $c "|xts="]
+  :if ([:find $c "|expired="] != nil) do={
+    /system scheduler remove [find where name=$sn]
+    /ip hotspot user set $id disabled=no profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=($base . $mac)
+    /ip hotspot user reset-counters $id
+    :set res "reset"
+  } else={
+    :if ($xp != nil) do={
+      :local synced true
+      :do { :if ([/system ntp client get status] != "synchronized") do={ :set synced false } } on-error={}
+      :if (!$synced) do={ :set res "unsynced" } else={
+        :local now ([:tonsec [:timestamp]] / 1000000000)
+        :local r [:pick $c ($xp + 5) [:len $c]]
+        :local e [:find $r "|"]
+        :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+        :local nx ([:tonum $r] + [:tonum $v])
+        :if ($now > [:tonum $r]) do={ :set nx ($now + [:tonum $v]) }
+        :local nc ([:pick $c 0 $xp] . [:pick $c ($xp + 5 + [:len $r]) [:len $c]] . "|xts=" . $nx)
+        /system scheduler remove [find where name=$sn]
+        :local ev (":local f [:parse [/system script get hps-expire source]]; \$f u=\"" . $u . "\"")
+        /system scheduler add name=$sn start-date=[/system clock get date] start-time=[/system clock get time] interval=[:totime ($nx - $now)] on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
+        /ip hotspot user set $id profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=$nc
+        /ip hotspot user reset-counters $id
+        :set res ("extended=" . $nx)
+      }
+    } else={
+      :local add [:tonum $ov]
+      :local ap [:find $c "|add="]
+      :local nc $c
+      :if ($ap != nil) do={
+        :local r [:pick $c ($ap + 5) [:len $c]]
+        :local e [:find $r "|"]
+        :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+        :set add ($add + [:tonum $r])
+        :set nc ([:pick $c 0 $ap] . [:pick $c ($ap + 5 + [:len $r]) [:len $c]])
+      }
+      /ip hotspot user set $id profile=$p limit-uptime=$lu limit-bytes-total=$lb comment=($nc . "|add=" . $add)
+      :set res "added"
+    }
+  }
+}
+:put $res
+"""
+
+ROUTER_SCRIPTS = {"hps-start": HPS_START, "hps-expire": HPS_EXPIRE, "hps-guard": HPS_GUARD, "hps-renew": HPS_RENEW}
 GUARD_SCHEDULER = {"name": "hps-guard", "interval": "1m", "start-time": "startup",
                    "on-event": "/system script run hps-guard", "policy": SCRIPT_POLICY,
                    "comment": "hitprospot: expiration de secours"}
@@ -197,6 +275,55 @@ def provisioning_script(
 """
 
 
+def provisioning_script_lan(
+    *,
+    router_name: str,
+    server_ip: str,
+    api_username: str,
+    api_password: str,
+    timezone: str,
+) -> str:
+    """Mode local (sans VPS) : l'API REST n'est ouverte qu'au mini-PC HitProSpot du réseau local."""
+    return f"""# ==========================================================
+# HitProSpot (mode local) - provisionnement du routeur "{router_name}"
+# RouterOS v7 requis. A coller dans Winbox > New Terminal.
+# Ce script : utilisateur API dedie, API REST (www-ssl) limitee a l'IP
+# du mini-PC HitProSpot ({server_ip}), heure NTP. Aucun tunnel WireGuard.
+# Le mini-PC doit etre sur le reseau d'administration, PAS sur le hotspot.
+# ==========================================================
+:log info "HitProSpot: provisionnement (mode local)..."
+
+# --- Heure (indispensable pour l'expiration des codes) ---
+/system clock set time-zone-autodetect=no time-zone-name={timezone}
+/system ntp client set enabled=yes servers=time.cloudflare.com,pool.ntp.org
+
+# --- Utilisateur API dedie, accepte uniquement depuis le mini-PC ---
+:if ([:len [/user group find name=hitprospot]] = 0) do={{
+  /user group add name=hitprospot policy=read,write,policy,test,api,rest-api,sensitive,ftp comment="HitProSpot"
+}}
+:if ([:len [/user find name={api_username}]] = 0) do={{
+  /user add name={api_username} group=hitprospot password="{api_password}" address={server_ip}/32 comment="HitProSpot API"
+}} else={{
+  /user set [find name={api_username}] group=hitprospot password="{api_password}" address={server_ip}/32
+}}
+
+# --- API REST en HTTPS, accessible seulement depuis le mini-PC ---
+:if ([:len [/certificate find name=hps-api]] = 0) do={{
+  /certificate add name=hps-api common-name=hps-api days-valid=3650 key-usage=digital-signature,key-encipherment,tls-server
+  /certificate sign hps-api
+  :delay 10s
+}}
+/ip service set www-ssl certificate=hps-api disabled=no port=443 address={server_ip}/32
+
+# --- Pare-feu : autoriser l'API depuis le mini-PC ---
+/ip firewall filter remove [find comment="HitProSpot API"]
+/ip firewall filter add chain=input src-address={server_ip} protocol=tcp dst-port=443 action=accept comment="HitProSpot API" place-before=0
+
+:log info "HitProSpot: provisionnement termine (mode local)"
+:put "HitProSpot: termine. Testez la connexion depuis Routeurs > Tester."
+"""
+
+
 def hotspot_setup_script(
     *,
     lan_interface: str,
@@ -211,6 +338,12 @@ def hotspot_setup_script(
     """Création du hotspot sur l'interface reliée au point d'accès (ex : ether2 -> TP-Link EAP225)."""
     prefix = network_cidr.split("/")[1]
     network = network_cidr.split("/")[0]
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", walled_garden_host):  # mode local : serveur joint par son IP
+        walled = (f'/ip hotspot walled-garden ip add dst-address={walled_garden_host} protocol=tcp dst-port=80,443 '
+                  f'action=accept comment="HitProSpot portail (mode local)"')
+    else:
+        walled = f'/ip hotspot walled-garden add dst-host={walled_garden_host} comment="HitProSpot portail / paiement"'
+
     return f"""# ==========================================================
 # HitProSpot - creation du hotspot "{server_name}"
 # Interface clients : {lan_interface} (ex : port relie au TP-Link EAP225)
@@ -226,7 +359,7 @@ def hotspot_setup_script(
 
 /ip hotspot profile add name=hps-profile hotspot-address={gateway_ip} dns-name={dns_name} html-directory=hotspot login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=1d
 /ip hotspot add name={server_name} interface={lan_interface} address-pool=hps-pool profile=hps-profile addresses-per-mac=2 disabled=no
-/ip hotspot walled-garden add dst-host={walled_garden_host} comment="HitProSpot portail / paiement"
+{walled}
 /ip hotspot walled-garden add dst-host=*moncashbutton.digicelgroup.com comment="MonCash"
 # Paiements en ligne accessibles avant connexion (Stripe, PayPal, Cash App / Square)
 :foreach h in={{"*.stripe.com";"*.stripe.network";"*.paypal.com";"*.paypalobjects.com";"*.squareup.com";"*.squarecdn.com";"square.link";"*.cash.app"}} do={{

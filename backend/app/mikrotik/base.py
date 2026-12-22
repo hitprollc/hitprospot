@@ -19,6 +19,7 @@ class ProfileSpec:
     on_login: str
     mac_cookie_timeout: str = "1d"
     lock_mac: bool = False
+    parent_queue: str = ""  # file parente (répartition équitable) ; "" = ne pas modifier
 
 
 @dataclass
@@ -118,6 +119,14 @@ class RouterDriverBase(ABC):
 
     # --- anti-partage ---
     @abstractmethod
+    def renew_user(self, name: str, validity_seconds: int, profile: str, limit_uptime_seconds: int,
+                   limit_bytes_total: int, old_validity_seconds: int) -> str:
+        """Renouvelle un code sur le routeur (script hps-renew).
+
+        Retourne « absent », « reset », « added », « unsynced » ou « extended=<epoch> ».
+        """
+        raise NotImplementedError
+
     def unbind_mac(self, name: str) -> None:
         """Délie le code de l'appareil (il se liera au prochain appareil qui se connecte)."""
 
@@ -133,8 +142,77 @@ class RouterDriverBase(ABC):
         """Lecture brute de configuration (audit de sécurité)."""
         raise RouterError("lecture non disponible")
 
+    # --- supervision WAN (modules Starlink / multi-WAN) ---
+    def interface_stats(self) -> dict[str, dict]:
+        """{nom: {rx_bytes, tx_bytes, running, disabled, type}} (compteurs cumulés)."""
+        raise RouterError("supervision non disponible")
+
+    def ping(self, address: str, count: int = 3, routing_table: str = "") -> dict:
+        """{sent, received, loss_pct, avg_ms} ; routing_table : sortie par un lien WAN précis."""
+        raise RouterError("ping non disponible")
+
+    def routing_tables(self) -> list[str]:
+        return []
+
+    def default_routes(self) -> list[dict]:
+        return []
+
+    def dhcp_clients(self) -> list[dict]:
+        return []
+
+    def download_test(self, url: str, timeout: float = 60) -> dict:
+        """Télécharge url sans l'enregistrer : {bytes, seconds}."""
+        raise RouterError("test de débit non disponible")
+
+    # -- bande passante (module 7) ----------------------------------------
+    def set_user_profile(self, name: str, profile: str) -> None:
+        raise RouterError("changement de profil non disponible")
+
+    def queues(self) -> list[dict]:
+        """Files simples : [{name, target, parent, max_limit, rate_up, rate_down, dynamic}] (débits en bit/s)."""
+        return []
+
+    def ensure_queue(self, name: str, target: str, max_limit: str, comment: str = "") -> None:
+        raise RouterError("files de débit non disponibles")
+
+    def remove_queue(self, name: str) -> None:
+        raise RouterError("files de débit non disponibles")
+
+    def hotspot_interface(self, server: str) -> str:
+        return ""
+
+    def export_config(self) -> str:
+        """Configuration texte du routeur (/export, sans mots de passe)."""
+        raise RouterError("export de configuration non disponible")
+
     def close(self) -> None:  # pragma: no cover
         pass
+
+
+def split_rate(value: str | None) -> tuple[int, int]:
+    """"upload/download" RouterOS ("1200/34000", "1M/2M") -> (bit/s, bit/s)."""
+    up, _, down = (value or "0/0").partition("/")
+    return parse_rate(up), parse_rate(down or "0")
+
+
+def parse_rate(v: str | None) -> int:
+    v = (v or "").strip()
+    if not v:
+        return 0
+    mult = {"k": 1_000, "M": 1_000_000, "G": 1_000_000_000}
+    try:
+        return int(float(v[:-1]) * mult[v[-1]]) if v[-1] in mult else int(float(v))
+    except (ValueError, KeyError):
+        return 0
+
+
+def format_rate(bps: int) -> str:
+    """bit/s -> format RouterOS compact ("1500k", "2M")."""
+    if bps >= 1_000_000 and bps % 1_000_000 == 0:
+        return f"{bps // 1_000_000}M"
+    if bps >= 1_000:
+        return f"{bps // 1_000}k"
+    return str(max(0, bps))
 
 
 _DUR_RE = re.compile(r"(\d+)([wdhms])")

@@ -21,8 +21,10 @@ services:
     env_file: .env
     environment:
       HPS_DATABASE_URL: postgresql+psycopg://hitprospot:${POSTGRES_PASSWORD}@db:5432/hitprospot
+      HPS_BACKUP_DIR: /backups
     volumes:
       - /etc/hitprospot/wg:/etc/hitprospot/wg   # fichier des pairs WireGuard (appliqué par l'hôte)
+      - /var/backups/hitprospot:/backups        # sauvegardes chiffrées (module 8)
     depends_on:
       db: { condition: service_healthy }
     expose: ["8000"]
@@ -34,6 +36,9 @@ services:
     environment:
       HPS_DATABASE_URL: postgresql+psycopg://hitprospot:${POSTGRES_PASSWORD}@db:5432/hitprospot
       HPS_RUN_MIGRATIONS: "0"
+      HPS_BACKUP_DIR: /backups
+    volumes:
+      - /var/backups/hitprospot:/backups
     command: ["python", "-m", "app.worker"]
     depends_on:
       api: { condition: service_started }
