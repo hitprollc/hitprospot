@@ -178,23 +178,26 @@ class RouterOSDriver(RouterDriverBase):
         with ThreadPoolExecutor(max_workers=6) as pool:
             return list(pool.map(one, specs))
 
+    @staticmethod
+    def _user(u: dict) -> HotspotUser:
+        return HotspotUser(
+            id=u.get(".id", ""),
+            name=u.get("name", ""),
+            profile=u.get("profile", ""),
+            comment=u.get("comment", ""),
+            disabled=u.get("disabled") == "true",
+            uptime_seconds=parse_ros_duration(u.get("uptime")),
+            bytes_in=_int(u.get("bytes-in")),
+            bytes_out=_int(u.get("bytes-out")),
+            mac=u.get("mac-address", ""),
+        )
+
     def list_users(self) -> list[HotspotUser]:
-        out = []
-        for u in self._req("GET", "/ip/hotspot/user") or []:
-            out.append(
-                HotspotUser(
-                    id=u.get(".id", ""),
-                    name=u.get("name", ""),
-                    profile=u.get("profile", ""),
-                    comment=u.get("comment", ""),
-                    disabled=u.get("disabled") == "true",
-                    uptime_seconds=parse_ros_duration(u.get("uptime")),
-                    bytes_in=_int(u.get("bytes-in")),
-                    bytes_out=_int(u.get("bytes-out")),
-                    mac=u.get("mac-address", ""),
-                )
-            )
-        return out
+        return [self._user(u) for u in self._req("GET", "/ip/hotspot/user") or []]
+
+    def get_user(self, name: str) -> HotspotUser | None:
+        found = self._find("/ip/hotspot/user", name=name)
+        return self._user(found[0]) if found else None
 
     def _remove_scheduler(self, name: str) -> None:
         for s in self._find("/system/scheduler", name=f"hps-exp-{name}"):

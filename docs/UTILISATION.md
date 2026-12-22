@@ -426,3 +426,31 @@ toutes les 15 min / heure) ; le code d'une commande n'est montré qu'avec le jet
 les alertes ne partent que vers les services push des navigateurs (Google, Mozilla, Apple, Microsoft).
 
 Version **Play Store** : voir [PLAY_STORE.md](PLAY_STORE.md).
+
+## 16. Codes valables sur tous les sites (itinérance)
+
+Activation : **Paramètres → Codes valables sur tous les sites**, puis **Installer le portail** sur
+chaque routeur (la page de connexion change).
+
+Quand un client saisit sur le site B un code acheté sur le site A, la page de connexion demande au
+VPS de **transférer** le code : il est désactivé puis supprimé sur A et créé sur B avec ce qui reste.
+
+| Code | Sur le site B |
+|---|---|
+| Pas encore utilisé | Créé neuf (durée complète, durées de renouvellement mises de côté comprises) |
+| En cours | Même échéance (le routeur B l'expire lui-même, script `hps-guard`), données et temps cumulé restants |
+| Expiré, épuisé, désactivé, moins d'une minute restante | Refusé, message au client |
+
+- Un code n'est **jamais actif sur deux sites** : il est désactivé sur A avant d'être créé sur B. Si
+  B ne répond pas, il est réactivé sur A. Si A est injoignable (coupure), le transfert a lieu quand
+  même et A est nettoyé à son retour (le code reste utilisable sur A pendant la coupure).
+- Le **VPS doit être joignable** depuis B (Internet du site B). Sans VPS, un code ne marche que sur
+  le site où il se trouve.
+- La vente reste comptée sur le site d'origine ; le transfert est inscrit au journal d'audit
+  (`voucher.roam`).
+- Application client : un code d'un autre site affiche **Sèvi ak li isit la** (transfert puis
+  connexion).
+- Sécurité : le code et son mot de passe sont exigés ; les recherches infructueuses sont limitées
+  (30 par adresse IP / 15 min, 200 par site / heure).
+- Un site n'a pas Internet sans son propre lien : pour la panne d'un Starlink, voir le multi-WAN
+  (section 6 : second Starlink ou 4G en secours).

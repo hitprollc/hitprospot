@@ -9,6 +9,7 @@ import TicketSettings from '../components/TicketSettings'
 import NotificationSettings from '../components/NotificationSettings'
 import TwoFactor from '../components/TwoFactor'
 import ClientAppSettings from '../components/ClientAppSettings'
+import RoamingSettings from '../components/RoamingSettings'
 
 export default function Settings() {
   const { t } = useI18n()
@@ -69,6 +70,7 @@ export default function Settings() {
           </div>
         </Card>
         <TwoFactor />
+        {isAdmin && <RoamingSettings />}
         {isAdmin && <ClientAppSettings publicUrl={s.system?.public_url || location.origin} />}
       </div>
     </>

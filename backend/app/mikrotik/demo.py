@@ -231,6 +231,9 @@ class DemoDriver(RouterDriverBase):
             "mac": "",
             "bound_mac": "",
         }
+        m = re.search(r"\|xts=(\d+)", spec.comment)
+        if m:  # code transféré déjà en cours : hps-guard l'expire à l'échéance
+            self.st["users"][spec.name]["exp_ts"] = int(m.group(1))
 
     def add_user(self, spec: HotspotUserSpec) -> None:
         self._add(spec)

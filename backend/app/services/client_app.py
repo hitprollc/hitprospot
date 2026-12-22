@@ -62,7 +62,7 @@ def code_status(v: Voucher, router: Router, password: str = "") -> dict:
     plan = v.plan
     now = utcnow()
     exp = _aware(v.expires_at)
-    used = int(v.bytes_in or 0) + int(v.bytes_out or 0)
+    used = v.used_bytes
     out = {
         "code": v.code, "router_id": v.router_id, "status": v.status.value,
         "plan": {"id": plan.id, "name": plan.name, "summary": plan_summary(plan)} if plan else None,
@@ -71,7 +71,7 @@ def code_status(v: Voucher, router: Router, password: str = "") -> dict:
         "started": v.first_login_at is not None,
         "bytes_used": used,
         "bytes_left": max(0, plan.data_limit_bytes - used) if plan and plan.data_limit_bytes else None,
-        "uptime_left": max(0, plan.uptime_limit_seconds - int(v.uptime_seconds or 0))
+        "uptime_left": max(0, plan.uptime_limit_seconds - v.used_uptime)
         if plan and plan.uptime_limit_seconds else None,
         "renewable": v.status in (VoucherStatus.new, VoucherStatus.active, VoucherStatus.expired),
         "usable": v.status in (VoucherStatus.new, VoucherStatus.active) and v.pushed,

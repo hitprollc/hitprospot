@@ -46,5 +46,7 @@ def write_setting(key: str, value: dict = Body(...), db: Session = Depends(get_d
             value = validate_settings(value)
         except ValueError as e:
             raise HTTPException(422, str(e))
+    if key == "roaming":
+        value = {"enabled": bool(value.get("enabled"))}
     audit(db, me, "settings", "setting", key)
     return set_setting(db, key, value)

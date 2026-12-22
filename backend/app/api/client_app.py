@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Payment, PaymentStatus, PushSubscription, PushTarget, Renewal, Router, Voucher
+from ..models import Payment, PaymentStatus, PushSubscription, PushTarget, Renewal, Router, Voucher, VoucherStatus
 from ..payments.registry import enabled_providers, get_provider
 from ..services import client_app as svc
 from ..services.portal import login_url
@@ -84,6 +84,7 @@ def config(r: int | None = None, db: Session = Depends(get_db)):
         "online_payment": bool(provs) and bool(portal.get("online_payment", True)),
         "push_public_key": keys(db)[0] if cfg.get("expiry_warning_minutes") else "",
         "expiry_warning_minutes": cfg.get("expiry_warning_minutes") or 0,
+        "roaming": bool(get_setting(db, "roaming").get("enabled")),
     }
 
 
@@ -99,7 +100,16 @@ class StatusIn(BaseModel):
 
 def _find(db: Session, ref: CodeRef) -> Voucher | None:
     code = re.sub(r"\s+", "", ref.code)
-    return db.execute(select(Voucher).where(Voucher.router_id == ref.router_id, Voucher.code == code)).scalar_one_or_none()
+    v = db.execute(select(Voucher).where(Voucher.router_id == ref.router_id, Voucher.code == code)).scalar_one_or_none()
+    if v is None:
+        # code d'un autre site (itinérance active) ou transféré depuis : retrouvé avec son mot de passe
+        pw = re.sub(r"\s+", "", ref.password) or code
+        cond = Voucher.roamed_at.is_not(None)
+        if get_setting(db, "roaming").get("enabled"):
+            cond = cond | Voucher.status.in_([VoucherStatus.new, VoucherStatus.active])
+        rows = [x for x in db.execute(select(Voucher).where(Voucher.code == code, cond)).scalars() if x.password == pw]
+        v = rows[0] if len(rows) == 1 else None
+    return v
 
 
 @router.post("/codes/status")
@@ -119,6 +129,25 @@ def codes_status(data: StatusIn, request: Request, db: Session = Depends(get_db)
             out.append({"code": ref.code, "router_id": ref.router_id, "status": "unknown"})
             continue
         out.append(svc.code_status(v, v.router, ref.password or ref.code))
+    return out
+
+
+class RoamIn(BaseModel):
+    router_id: int  # site où se trouve le téléphone
+    code: str = Field(min_length=3, max_length=40)
+    password: str = Field("", max_length=40)
+    lang: str = Field("ht", pattern="^(fr|ht|en)$")
+
+
+@router.post("/codes/roam")
+def codes_roam(data: RoamIn, request: Request, db: Session = Depends(get_db)):
+    """Utiliser ici un code acheté sur un autre site (transfert avec le temps et les données restants)."""
+    _enabled(db)
+    from .roaming import resolve
+
+    out = resolve(db, _ip(request), data.router_id, data.code, data.password, data.lang)
+    if out["status"] == "limited":
+        raise HTTPException(429, "Trop de tentatives, réessayez plus tard")
     return out
 
 
