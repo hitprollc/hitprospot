@@ -167,3 +167,9 @@ def test_result_page_links_back_to_app(db, admin):
     html = pub.get(f"/buy/result/{o['order_id']}", params={"t": o["token"]}).text
     assert f"/app/?r={rt.id}&amp;order={o['order_id']}&amp;t={o['token']}" in html
     assert f"/app/?r={rt.id}" in pub.get(f"/portal/{rt.id}/login.html").text
+
+
+def test_privacy_page(db):
+    pub = TestClient(app)
+    r = pub.get("/privacy")
+    assert r.status_code == 200 and "Kreyòl" in r.text and "MonCash" in r.text

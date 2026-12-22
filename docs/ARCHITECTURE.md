@@ -82,6 +82,7 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `reseller_transactions` | Historique de chaque mouvement revendeur (recharge, achat de codes, vente, règlement, ajustement, remboursement) avec solde après opération |
 | `payments` | Commandes en ligne (tous fournisseurs), statut, référence fournisseur, code promo et rabais |
 | `promo_codes` | Codes promo : % ou montant HTG/USD, forfaits, dates, utilisations max., compteur, renouvellements |
+| `push_subscriptions`, `push_targets` | Application client : abonnements Web Push des téléphones et codes suivis (alerte avant expiration, une par échéance) |
 | `expenses` | Dépenses d'exploitation (date d'Haïti, catégorie, montant HTG/USD, routeur) pour le bénéfice |
 | `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements, `worker_heartbeat`) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
 | `notifications` | Journal des notifications WhatsApp (type, routeur, destinataire masqué, statut, erreur Meta) |

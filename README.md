@@ -32,6 +32,7 @@ captif personnalisable et paiements mobiles (MonCash / NatCash). Indépendant de
 | Sécurité | **Double authentification (TOTP)** avec codes de secours, JWT, mots de passe bcrypt, secrets chiffrés (Fernet), anti-force brute, rôles admin / opérateur / revendeur, journal d'audit, API routeur accessible uniquement via le tunnel |
 | Langues | Interface complète en français, anglais et créole haïtien |
 | Mobile | Application installable (**PWA**) pour les revendeurs, Android et iPhone |
+| Application client | `/app` : achat, connexion en un geste, temps et données restants, renouvellement, alerte avant la fin ; **gratuite sur le Wi-Fi** (walled garden) ; publiable sur le **Play Store** ([guide](docs/PLAY_STORE.md)) |
 | Démo | Routeur simulé + 30 jours d'historique pour tester avant de recevoir le MikroTik |
 
 ## Démarrage rapide

@@ -397,3 +397,32 @@ ne passent pas par lui.
 Exige HTTPS avec un certificat reconnu (cas normal sur VPS avec un nom de domaine). En mode local
 (`tls internal`), le téléphone doit d'abord faire confiance à l'autorité de Caddy, sinon
 l'installation n'est pas proposée ; le site reste utilisable dans le navigateur.
+
+## 15. Application client (téléphone des clients)
+
+Adresse : `https://votre-domaine/app/` ; un lien « 📱 Application Wi-Fi » apparaît sur la page de
+connexion du hotspot (réinstallez le portail sur le routeur après la mise à jour : **Portail
+captif → Installer sur le routeur**). Réglages : **Paramètres → Application client**.
+
+**Gratuite sur le Wi-Fi :** le domaine du serveur est déjà dans le *walled garden* du hotspot
+(script hotspot) ; l'application et le paiement s'ouvrent donc sans code. Le reste d'Internet reste
+bloqué jusqu'à la connexion.
+
+Fonctions :
+
+1. **Acheter** un code (mêmes moyens de paiement et codes promo que la page d'achat). La commande
+   est gardée sur le téléphone : au retour du paiement, le code s'ajoute tout seul dans *Mes codes*.
+2. **Se connecter en un geste** (bouton *Konekte*, sans taper le code).
+3. **Temps et données restants**, bouton **Renouveler** (le client garde son code).
+4. **Mes codes** : codes achetés dans l'application ou ajoutés à la main (codes vendus par un
+   revendeur), gardés sur le téléphone uniquement (pas de compte client).
+5. **Alerte avant la fin** (Web Push, 15 min par défaut) : envoyée par le worker aux téléphones
+   qui l'ont activée. Le téléphone la reçoit s'il a Internet (connecté au Wi-Fi avec son code, ou en
+   données mobiles). iPhone : application installée sur l'écran d'accueil, iOS 16.4 ou plus.
+6. Langues kreyòl / français / anglais, bouton WhatsApp du support, politique de confidentialité.
+
+Sécurité : les recherches de codes inconnus sont limitées (20 par adresse IP et 200 par routeur
+toutes les 15 min / heure) ; le code d'une commande n'est montré qu'avec le jeton reçu à l'achat ;
+les alertes ne partent que vers les services push des navigateurs (Google, Mozilla, Apple, Microsoft).
+
+Version **Play Store** : voir [PLAY_STORE.md](PLAY_STORE.md).

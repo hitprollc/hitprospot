@@ -22,7 +22,7 @@ export default function Help({ t, cfg }: Ctx) {
       {!standalone && evt && <button onClick={() => evt.prompt()} className="w-full rounded-2xl py-3 font-semibold text-white" style={{ background: 'var(--p)' }}>📲 {t('install')}</button>}
       {!standalone && !evt && ios && <p className="rounded-2xl bg-white p-4 text-center text-sm text-slate-600 shadow-sm">📲 {t('install_ios')}</p>}
       {wa && <a href={`https://wa.me/${wa}`} className="block w-full rounded-2xl bg-[#25D366] py-3 text-center font-semibold text-white">💬 {t('support')}</a>}
-      <p className="text-center text-xs text-slate-400">{cfg?.company}</p>
+      <p className="text-center text-xs text-slate-400">{cfg?.company} · <a className="underline" href="/privacy">Privacy</a></p>
     </section>
   )
 }

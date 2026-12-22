@@ -4,7 +4,7 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import auth, client_app, backups, bandwidth, dashboard, integrations, payments, notifications, plans, promos, public, reports, renewals, reseller_portal, resellers, tickets, wan, routers, sales, security, sessions, settings, sites, users, vouchers
@@ -64,6 +64,11 @@ def assetlinks():
         return JSONResponse(asset_links(get_setting(db, "client_app")))
     finally:
         db.close()
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page():
+    return RedirectResponse("/api/public/app/privacy")
 
 
 @app.get("/api/health/full")

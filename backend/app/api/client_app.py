@@ -8,7 +8,7 @@ import re
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +39,19 @@ def _enabled(db: Session) -> dict:
 
 def _ip(request: Request) -> str:
     return request.client.host if request.client else "?"
+
+
+@router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+def privacy(db: Session = Depends(get_db)):
+    """Politique de confidentialité (exigée par le Play Store) : /api/public/app/privacy et /privacy."""
+    from ..services import integrations
+    from ..services.portal import env
+
+    company = get_setting(db, "company")
+    contact = " · ".join(x for x in (company.get("phone"), company.get("whatsapp") and f"WhatsApp {company['whatsapp']}",
+                                    company.get("address")) if x) or "—"
+    return HTMLResponse(env.get_template("privacy.html").render(
+        company=company.get("name") or "HitProSpot", url=integrations.public_url(db), contact=contact, updated="2026-12"))
 
 
 @router.get("/routers")
