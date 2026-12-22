@@ -332,6 +332,9 @@ class Payment(TimestampMixin, Base):
     # jeton secret donnant accès à la page de résultat (affichage du code)
     access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")
+    # code promo appliqué : amount = prix du forfait - discount
+    promo_id: Mapped[int | None] = mapped_column(ForeignKey("promo_codes.id", ondelete="SET NULL"))
+    discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
     provider_reference: Mapped[str] = mapped_column(String(128), default="")
     raw: Mapped[dict] = mapped_column(JSON, default=dict)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -339,6 +342,25 @@ class Payment(TimestampMixin, Base):
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
     voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
+
+
+class PromoCode(TimestampMixin, Base):
+    """Code promo saisi par le client lors de l'achat en ligne (rabais en % ou montant fixe)."""
+
+    __tablename__ = "promo_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(30), unique=True, index=True)  # stocké en majuscules
+    percent: Mapped[int] = mapped_column(Integer, default=0)  # 1-100 ; 0 = montant fixe
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    plan_ids: Mapped[list] = mapped_column(JSON, default=list)  # vide = tous les forfaits
+    renewals: Mapped[bool] = mapped_column(Boolean, default=True)  # valable aussi pour un renouvellement
+    max_uses: Mapped[int] = mapped_column(Integer, default=0)  # 0 = illimité
+    uses: Mapped[int] = mapped_column(Integer, default=0)  # paiements confirmés
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str] = mapped_column(String(255), default="")
 
 
 class Renewal(Base):

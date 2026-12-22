@@ -411,6 +411,7 @@ class PaymentOut(ORM):
     voucher_id: int | None
     payer_phone: str
     provider_reference: str
+    discount: Decimal = Decimal("0")
     created_at: datetime
     completed_at: datetime | None
 

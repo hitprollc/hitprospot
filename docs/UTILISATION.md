@@ -314,3 +314,21 @@ Téléphone perdu : utiliser un code de secours ; sinon un administrateur clique
 dans **Utilisateurs**, ou sur le serveur : `docker compose exec api python -m app.cli reset-2fa email`.
 Recommandé : activer la 2FA sur tous les comptes administrateur.
 
+
+## 11. Codes promo
+
+Menu **Codes promo** (création par un administrateur, consultation par les opérateurs). Le client
+saisit le code sur la page d'achat en ligne (*Code promo / Kòd pwomo*).
+
+- Rabais en **%** ou **montant fixe** (HTG et/ou USD selon le moyen de paiement choisi).
+- Limites : forfaits concernés (aucun = tous), nombre d'utilisations (0 = illimité), début / fin,
+  valable ou non pour un renouvellement.
+- Une utilisation est comptée quand le paiement est **confirmé** (une seule fois, même si le
+  fournisseur confirme deux fois). Deux clients qui paient en même temps la dernière utilisation
+  peuvent tous deux l'obtenir : la limite peut être dépassée de quelques unités.
+- Le prix payé fait foi dans les ventes, le relevé des paiements et les statistiques du code
+  (montant encaissé et rabais accordé).
+- Un paiement en ligne ne peut pas être gratuit : le montant après rabais doit rester ≥ 1 HTG ou
+  0,50 USD. Pour offrir un code, générez-le dans *Codes Wi-Fi*.
+- Supprimer un code déjà utilisé le désactive seulement (l'historique est conservé).
+- Les essais de codes sont limités par adresse IP (anti-devinette).

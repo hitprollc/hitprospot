@@ -128,7 +128,7 @@ def buy_page(router_id: int, db: Session = Depends(get_db), error: str = "", ren
 
 @router.post("/buy/{router_id}")
 def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: str = Form(...), phone: str = Form(""),
-        renew_code: str = Form(""), db: Session = Depends(get_db)):
+        renew_code: str = Form(""), promo: str = Form(""), db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "?"
     if not buy_limiter.allow(ip):
         raise HTTPException(429, "Trop de demandes")
@@ -154,7 +154,21 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
                                                  Voucher.status.in_(RENEWABLE))).scalar_one_or_none()
         if not renew:
             return RedirectResponse(f"/buy/{router_id}?error=Code+introuvable+/+K%C3%B2d+la+pa+egziste", status_code=303)
-    pay = create_payment(db, provider, plan, r, currency, phone[:40], renew_voucher=renew)
+    promo_obj, discount = None, None
+    if promo.strip():
+        from urllib.parse import quote
+
+        from ..services.promos import PromoError, check
+
+        if not renew_limiter.allow(ip):  # limite aussi la recherche de codes promo
+            raise HTTPException(429, "Trop de demandes")
+        try:
+            promo_obj, discount = check(db, promo, plan, currency, renewal=renew is not None)
+        except PromoError as e:
+            renew_limiter.hit(ip)
+            return RedirectResponse(f"/buy/{router_id}?error={quote(str(e))}", status_code=303)
+    pay = create_payment(db, provider, plan, r, currency, phone[:40], renew_voucher=renew, promo=promo_obj,
+                         **({"discount": discount} if discount else {}))
     try:
         res = prov.create(pay, f"{integrations.public_url(db)}/api/public/payments/{provider}/return?t={pay.access_token}")
     except (PaymentError, httpx.HTTPError) as e:

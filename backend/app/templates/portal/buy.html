@@ -16,6 +16,8 @@ input.ph{font-size:16px;letter-spacing:0;text-align:left}</style></head>
 <details style="margin-top:12px"{% if renew_code %} open{% endif %}><summary style="cursor:pointer;font-size:14px" data-t="renew_q">J'ai déjà un code : le renouveler</summary>
 <p style="font-size:13px;color:#64748b;margin:6px 0">Gardez votre code : la durée choisie s'ajoute après le paiement. / Kenbe kòd ou : tan an ajoute apre peman an. / Keep your code: time is added after payment.</p>
 <input class="ph" name="renew_code" inputmode="text" autocomplete="off" maxlength="40" placeholder="Code / Kòd" value="{{ renew_code or '' }}"></details>
+<details style="margin-top:12px"><summary style="cursor:pointer;font-size:14px">Code promo / Kòd pwomo</summary>
+<input class="ph" name="promo" autocomplete="off" maxlength="30" placeholder="PROMO" style="text-transform:uppercase"></details>
 <label>Téléphone / Telefòn / E-mail</label><input class="ph" name="phone" placeholder="+509 … / +1 …">
 <button class="btn" type="submit">OK</button></form>{% endif %}
 {% include "portal/_langs.html" %}</div></body></html>

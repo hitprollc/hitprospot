@@ -70,7 +70,7 @@ export default function Payments() {
         {data?.items.map((p: any) => (
           <tr key={p.id} className={p.status === 'pending' && MANUAL.includes(p.provider) ? 'bg-amber-50/50 dark:bg-amber-500/5' : ''}>
             <Td>{dateTime(p.created_at, lang)}</Td><Td className="font-mono text-xs">{p.order_id}</Td><Td>{PROVIDER_LABEL[p.provider] || p.provider}</Td>
-            <Td className="font-medium">{Number(p.amount).toLocaleString(undefined, { minimumFractionDigits: p.currency === 'USD' ? 2 : 0 })} {p.currency}</Td>
+            <Td className="font-medium">{Number(p.amount).toLocaleString(undefined, { minimumFractionDigits: p.currency === 'USD' ? 2 : 0 })} {p.currency}{Number(p.discount) > 0 && <div className="text-xs font-normal text-emerald-600">−{Number(p.discount).toLocaleString()} promo</div>}</Td>
             <Td><div>{p.payer_name || p.payer_phone || '—'}</div>{p.payer_name && p.payer_phone && <div className="text-xs text-slate-400">{p.payer_phone}</div>}</Td>
             <Td><Badge color={SC[p.status]}>{t('ps_' + p.status)}</Badge></Td>
             <Td className="font-mono text-xs">{p.confirmation || p.provider_reference || '—'}</Td>
