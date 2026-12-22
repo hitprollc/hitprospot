@@ -96,3 +96,27 @@ jusqu'à la reconnexion.
 
 La recherche d'un code sur la page publique est limitée à 10 essais par 15 minutes et par adresse
 IP, pour empêcher de deviner des codes.
+
+## 3. Tickets QR (PDF, A4, thermique 58 / 80 mm)
+
+- **Un lot** : *Lots & impression → Imprimer* puis choisir **PDF A4**, **PDF thermique 58 mm** ou
+  **PDF thermique 80 mm**. L'impression directe du navigateur (planche A4) reste disponible.
+- **Un seul code** : *Codes Wi-Fi → Ticket* (PDF 80 mm).
+- **Personnalisation** : *Paramètres → Tickets imprimés* : logo (PNG/JPEG, 300 Ko max, stocké en
+  base), titre, instructions en français / kreyòl / anglais, affichage du QR, du prix, de la
+  validité et de la vitesse, nombre de colonnes A4, format par défaut. Le pied de ticket et le
+  téléphone de l'entreprise sont repris des paramètres existants.
+
+### Connexion par QR code
+
+Le QR code contient `http://<nom DNS du hotspot>/login?username=<code>&password=<mot de passe>`.
+Le client se connecte d'abord au Wi-Fi, puis scanne le ticket : la page de connexion du MikroTik
+s'ouvre et la connexion est immédiate. Cela nécessite la méthode `http-pap` sur le profil hotspot
+(activée par le script d'installation HitProSpot). Le QR code est dessiné en vectoriel : il reste
+net sur les imprimantes thermiques.
+
+### Imprimante thermique
+
+Les PDF 58 / 80 mm ont la largeur exacte du rouleau et une page par ticket (hauteur ajustée au
+contenu). Dans la boîte d'impression, choisir l'imprimante thermique, taille « réelle » / 100 %,
+sans marges. Un repère pointillé marque la coupe.

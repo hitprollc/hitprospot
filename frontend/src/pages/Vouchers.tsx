@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, openPdf } from '../lib/api'
 import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { bytes, dateTime, money } from '../lib/format'
@@ -64,6 +64,7 @@ export default function Vouchers() {
                   : ['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'disable')}>{t('disable')}</Button>}
                 {v.status === 'new' && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'sell')}>{t('mark_sold')}</Button>}
                 {['new', 'active', 'expired'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => setRenew(v)}>{t('renew')}</Button>}
+                {['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => openPdf(`/api/tickets/pdf?ids=${v.id}&fmt=80&currency=${currency}&lang=${lang}`, `ticket-${v.code}.pdf`).catch((e) => toast(e.message, 'err'))}>{t('ticket')}</Button>}
                 {v.bound_mac && ['active', 'new'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => confirm(t('confirm_reset_device')) && act(v.id, 'reset-device')}>{t('reset_device')}</Button>}
                 {['new', 'active', 'disabled'].includes(v.status) && <Button size="sm" variant="dangerGhost" onClick={() => confirm(t('confirm_delete')) && act(v.id, '', 'DELETE')}>{t('delete')}</Button>}
               </>}

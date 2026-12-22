@@ -35,6 +35,20 @@ DEFAULTS: dict[str, Any] = {
         "same_password": True,
     },
     "voucher": {"default_length": 6, "default_charset": "digits", "ticket_footer": "Merci / Mèsi !"},
+    "tickets": {
+        "title": "",  # vide = titre du portail
+        "instructions": {
+            "fr": "1. Connectez-vous au Wi-Fi. 2. Scannez le QR code ou entrez le code.",
+            "en": "1. Join the Wi-Fi. 2. Scan the QR code or type the code.",
+            "ht": "1. Konekte sou Wi-Fi a. 2. Eskane kòd QR a oswa tape kòd la.",
+        },
+        "show_qr": True,
+        "show_price": True,
+        "show_duration": True,
+        "show_speed": True,
+        "a4_columns": 4,
+        "format": "a4",  # a4 | 58 | 80
+    },
     "payments": {
         "moncash_enabled": False,
         "natcash_enabled": False,

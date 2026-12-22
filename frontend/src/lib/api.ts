@@ -46,3 +46,27 @@ export async function download(path: string, filename: string, body?: unknown) {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+/** Ouvre un PDF protégé (jeton) dans un nouvel onglet, ou le télécharge si l'onglet est bloqué. */
+export async function openPdf(path: string, filename: string) {
+  const win = window.open('', '_blank')
+  const headers: Record<string, string> = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(path, { headers })
+  if (!res.ok) {
+    win?.close()
+    let msg = res.statusText
+    try { msg = (await res.json()).detail || msg } catch { /* ignore */ }
+    throw new ApiError(res.status, msg)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  if (win) win.location.href = url
+  else {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+}

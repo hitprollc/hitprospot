@@ -5,6 +5,8 @@ import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money, planDuration, rate } from '../lib/format'
 import { Button, Select } from '../components/ui'
+import { openPdf } from '../lib/api'
+import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
 
 export default function PrintBatch() {
@@ -17,6 +19,8 @@ export default function PrintBatch() {
   const [cols, setCols] = useState(4)
   const [qr, setQr] = useState<Record<number, string>>({})
   const [showQr, setShowQr] = useState(true)
+  const [fmt, setFmt] = useState<string | null>(null)
+  const toast = useToast()
   const items = (vouchers?.items || []).filter((v: any) => v.status === 'new' || v.status === 'active').reverse()
 
   useEffect(() => {
@@ -38,6 +42,8 @@ export default function PrintBatch() {
   const portal = settings?.portal
   const company = settings?.company
   const footer = settings?.voucher?.ticket_footer
+  const format = fmt ?? settings?.tickets?.format ?? 'a4'
+  const pdf = () => openPdf(`/api/tickets/pdf?batch_id=${id}&fmt=${format}&currency=${currency}&lang=${lang}`, `tickets-${id}.pdf`).catch((e) => toast(e.message, 'err'))
   return (
     <div>
       <div className="no-print mb-6 flex flex-wrap items-center gap-3">
@@ -46,7 +52,10 @@ export default function PrintBatch() {
         <span className="text-sm text-slate-500">{items.length} {t('tickets')}</span>
         <Select className="w-auto" value={cols} onChange={(e) => setCols(Number(e.target.value))}>{[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} / ligne</option>)}</Select>
         <Button variant="secondary" onClick={() => setShowQr(!showQr)}>QR {showQr ? '✓' : '✕'}</Button>
-        <Button onClick={() => window.print()}><Icon name="print" className="h-4 w-4" />{t('print')}</Button>
+        <Button variant="secondary" onClick={() => window.print()}><Icon name="print" className="h-4 w-4" />{t('print')}</Button>
+        <Select className="w-auto" value={format} onChange={(e) => setFmt(e.target.value)}>
+          <option value="a4">PDF A4</option><option value="58">PDF {t('thermal')} 58 mm</option><option value="80">PDF {t('thermal')} 80 mm</option></Select>
+        <Button onClick={pdf}>{t('pdf')}</Button>
       </div>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {items.map((v: any) => {
