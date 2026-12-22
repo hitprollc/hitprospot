@@ -1,7 +1,9 @@
 """Double authentification TOTP des comptes du tableau de bord."""
 import base64
 import time
+import types
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.auth import mfa_limiter
@@ -18,8 +20,18 @@ def test_rfc6238_vector():
     assert totp.match_step(secret, "000000", now=59) is None
 
 
+# Horloge TOTP figée au milieu d'une période de 30 s : sans cela, le test échoue au hasard
+# quand il franchit une limite de période (le code « précédent » devient alors valide).
+FROZEN = (int(time.time()) // 30) * 30 + 15
+
+
+@pytest.fixture(autouse=True)
+def frozen_totp_clock(monkeypatch):
+    monkeypatch.setattr(totp, "time", types.SimpleNamespace(time=lambda: FROZEN))
+
+
 def now_code(secret, offset=0):
-    return totp.code_at(secret, int(time.time() // 30) + offset)
+    return totp.code_at(secret, FROZEN // 30 + offset)
 
 
 def enable(client):
