@@ -16,6 +16,13 @@ else
 fi
 git log -1 --format='    version : %h  %s (%cd)' --date=short
 
+# Depuis la v1.1 l'administration exige HTTPS. Une installation sans domaine reste accessible
+# (en HTTP, avec avertissement) au lieu d'être bloquée après la mise à jour.
+if grep -q '^HPS_DOMAIN=:80' .env && ! grep -q '^HPS_ALLOW_INSECURE_HTTP=' .env; then
+  echo "HPS_ALLOW_INSECURE_HTTP=true" >> .env
+  echo "    ATTENTION : installation sans domaine, tableau de bord en HTTP clair. Configurez un domaine (docs/INSTALLATION.md)."
+fi
+
 echo "==> Reconstruction et redémarrage"
 docker compose up -d --build
 docker image prune -f >/dev/null

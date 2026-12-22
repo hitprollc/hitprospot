@@ -45,6 +45,12 @@ if [ ! -f .env ]; then
     -e "s|^HPS_ADMIN_EMAIL=.*|HPS_ADMIN_EMAIL=$ADMIN_EMAIL|" \
     -e "s|^HPS_ADMIN_PASSWORD=.*|HPS_ADMIN_PASSWORD=$ADMIN_PASS|" \
     -e "s|^HPS_DEMO_MODE=.*|HPS_DEMO_MODE=$DEMO|" .env
+  if [ -z "$DOMAIN" ]; then
+    # Sans domaine il n'y a pas de certificat HTTPS : l'administration passe en HTTP clair.
+    echo "HPS_ALLOW_INSECURE_HTTP=true" >> .env
+    echo "    ATTENTION : sans nom de domaine, le tableau de bord n'est pas chiffré (HTTP)."
+    echo "    Ajoutez un domaine dès que possible (HPS_DOMAIN + HPS_PUBLIC_URL) puis retirez HPS_ALLOW_INSECURE_HTTP."
+  fi
   chmod 600 .env
   echo "    Identifiants admin : $ADMIN_EMAIL / $ADMIN_PASS  (notez-les !)"
 fi
