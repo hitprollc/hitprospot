@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, openPdf } from '../lib/api'
 import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money } from '../lib/format'
@@ -111,7 +111,7 @@ export default function MyShop() {
         {data.permissions.view_sessions && <Link to="/sessions"><Button variant="secondary">{t('sessions')}</Button></Link>}
       </div>
 
-      <Card className="mt-6" title={t('transactions')}><TxTable key={txKey} url="/api/reseller/transactions?size=50" /></Card>
+      <Card className="mt-6" title={t('transactions')} action={<Button size="sm" variant="secondary" onClick={() => openPdf(`/api/reseller/statement?lang=${lang}`, 'releve.pdf').catch((e) => toast(e.message, 'err'))}>{t('rp_statement')}</Button>}><TxTable key={txKey} url="/api/reseller/transactions?size=50" /></Card>
 
       <Modal open={!!sold} onClose={() => setSold(null)} title={t('sold_code')}>
         {sold && <div className="space-y-3 text-center">

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../lib/api'
+import { api, openPdf } from '../lib/api'
 import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money } from '../lib/format'
@@ -69,6 +69,7 @@ export default function Resellers() {
               <div className="text-xs text-slate-400">{t(prepaid ? 'wallet' : 'balance')}</div></Td>
             <Td className="text-right">
               <Button size="sm" variant="ghost" onClick={() => setHist(r)}>{t('history')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => openPdf(`/api/reports/resellers/${r.id}/statement?lang=${lang}`, `releve-${r.id}.pdf`).catch((e) => toast(e.message, 'err'))}>{t('rp_statement')}</Button>
               {isAdmin && <>
                 {prepaid
                   ? <Button size="sm" variant="secondary" onClick={() => setMoney({ kind: 'topup', r, amount: '', note: '', account: 'wallet' })}>{t('topup')}</Button>

@@ -332,3 +332,26 @@ saisit le code sur la page d'achat en ligne (*Code promo / Kòd pwomo*).
   0,50 USD. Pour offrir un code, générez-le dans *Codes Wi-Fi*.
 - Supprimer un code déjà utilisé le désactive seulement (l'historique est conservé).
 - Les essais de codes sont limités par adresse IP (anti-devinette).
+
+## 12. Rapports comptables et dépenses
+
+Menu **Rapports** (administrateurs et opérateurs). Période en dates d'Haïti (par défaut : mois en
+cours, 400 jours maximum), filtre par routeur.
+
+- **Recettes** (HTG et USD séparés), **commissions** des revendeurs, **rabais** des codes promo,
+  **dépenses**, **bénéfice** = recettes − commissions − dépenses, et bénéfice total en équivalent HTG
+  au taux de *Paramètres → Devise* (indicatif).
+- Répartition par forfait, revendeur, routeur et canal de vente ; courbe des recettes par jour.
+- **Dépenses** (administrateur) : date, catégorie (starlink, electricite, materiel, salaire, loyer,
+  transport, autre ou libre), description, montant HTG/USD, routeur facultatif (pour le bénéfice par
+  site).
+- **Export Excel** (.xlsx : résumé, par jour, par forfait/routeur/revendeur/canal, dépenses, détail
+  des ventes jusqu'à 50 000 lignes) et **export PDF** (résumé imprimable), en FR/HT/EN selon la langue
+  de l'interface. Chaque export est inscrit dans le journal d'audit.
+- **Relevé revendeur (PDF)** : bouton *Relevé PDF* dans *Revendeurs* (et dans l'espace du
+  revendeur pour son propre compte) : soldes d'ouverture et de clôture (portefeuille et montant dû),
+  ventes, commissions, toutes les opérations du mois. Autre période :
+  `/api/reports/resellers/<id>/statement?date_from=2026-11-01&date_to=2026-11-30`.
+
+Les montants viennent des ventes enregistrées (prix réellement payé) : une vente est comptée à la
+première connexion du client, ou au paiement pour les achats en ligne et les ventes au comptoir.

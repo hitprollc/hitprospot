@@ -18,6 +18,7 @@ const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/bandwidth', key: 'bandwidth', icon: 'gauge', roles: ['admin', 'operator'] },
   { to: '/sites', key: 'sites', icon: 'site', roles: ['admin', 'operator'] },
   { to: '/sales', key: 'sales', icon: 'sales' },
+  { to: '/reports', key: 'reports', icon: 'report', roles: ['admin', 'operator'] },
   { to: '/resellers', key: 'resellers', icon: 'reseller', roles: ['admin', 'operator'] },
   { to: '/payments', key: 'payments', icon: 'pay', roles: ['admin', 'operator'] },
   { to: '/promos', key: 'promos', icon: 'tag', roles: ['admin', 'operator'] },

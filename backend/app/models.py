@@ -8,13 +8,14 @@ Principes :
 from __future__ import annotations
 
 import enum
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -342,6 +343,20 @@ class Payment(TimestampMixin, Base):
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
     voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
+
+
+class Expense(TimestampMixin, Base):
+    """Dépense d'exploitation (abonnement Starlink, électricité, matériel…) pour le calcul du bénéfice."""
+
+    __tablename__ = "expenses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    spent_on: Mapped[date] = mapped_column(Date, index=True)  # date locale (Haïti)
+    category: Mapped[str] = mapped_column(String(40), default="autre")
+    description: Mapped[str] = mapped_column(String(255), default="")
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class PromoCode(TimestampMixin, Base):
