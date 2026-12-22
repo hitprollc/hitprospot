@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider, useAuth } from './lib/auth'
+import { AuthProvider } from './lib/auth'
+import { useAuth } from './lib/authContext'
 import { I18nProvider } from './lib/i18n'
 import { ToastProvider } from './components/ui'
 import Layout from './components/Layout'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money } from '../lib/format'
 import { Badge, Card, Dot, PageHeader, Stat } from '../components/ui'

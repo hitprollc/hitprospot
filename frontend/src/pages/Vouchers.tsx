@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { bytes, dateTime, money } from '../lib/format'
-import { Badge, Button, Input, PageHeader, Select, Table, Td, useToast } from '../components/ui'
+import { Badge, Button, Input, PageHeader, Select, Table, Td } from '../components/ui'
+import { useToast } from '../lib/toast'
 import { Icon } from '../components/icons'
 import GenerateModal from '../components/GenerateModal'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/authContext'
 
-export const STATUS_COLOR: Record<string, any> = { new: 'blue', active: 'green', expired: 'gray', disabled: 'amber', deleted: 'red' }
+const STATUS_COLOR: Record<string, any> = { new: 'blue', active: 'green', expired: 'gray', disabled: 'amber', deleted: 'red' }
 
 export default function Vouchers() {
   const { t, lang, currency } = useI18n()
@@ -27,7 +28,7 @@ export default function Vouchers() {
   const { data, reload } = useFetch<any>(`/api/vouchers?${qs}`, [], 30000)
   const { data: plans } = useFetch<any[]>(staff ? '/api/plans' : null)
   const { data: routers } = useFetch<any[]>(staff ? '/api/routers' : null)
-  const set = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); n.delete('page'); setSp(n) }
+  const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); n.delete('page'); setSp(n) }
   const act = async (id: number, a: string, method = 'POST') => {
     try { await api(`/api/vouchers/${id}${a ? '/' + a : ''}`, { method }); reload() } catch (e: any) { toast(e.message, 'err') }
   }
@@ -53,13 +54,14 @@ export default function Vouchers() {
             <Td>{dateTime(v.first_login_at, lang)}</Td>
             <Td>{dateTime(v.expires_at, lang)}</Td>
             <Td>{v.bytes_in + v.bytes_out ? bytes(v.bytes_in + v.bytes_out) : '—'}</Td>
-            <Td className="font-mono text-xs">{v.last_mac || '—'}</Td>
+            <Td className="font-mono text-xs">{v.bound_mac ? <span title={t('locked_device')}>🔒 {v.bound_mac}</span> : v.last_mac || '—'}</Td>
             <Td className="text-right">
               {staff && <>
                 {!v.pushed && v.status === 'new' && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'push')} title={v.push_error}>{t('retry')}</Button>}
                 {v.status === 'disabled' ? <Button size="sm" variant="ghost" onClick={() => act(v.id, 'enable')}>{t('enable')}</Button>
                   : ['new', 'active'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'disable')}>{t('disable')}</Button>}
                 {v.status === 'new' && <Button size="sm" variant="ghost" onClick={() => act(v.id, 'sell')}>{t('mark_sold')}</Button>}
+                {v.bound_mac && ['active', 'new'].includes(v.status) && <Button size="sm" variant="ghost" onClick={() => confirm(t('confirm_reset_device')) && act(v.id, 'reset-device')}>{t('reset_device')}</Button>}
                 {['new', 'active', 'disabled'].includes(v.status) && <Button size="sm" variant="dangerGhost" onClick={() => confirm(t('confirm_delete')) && act(v.id, '', 'DELETE')}>{t('delete')}</Button>}
               </>}
             </Td>

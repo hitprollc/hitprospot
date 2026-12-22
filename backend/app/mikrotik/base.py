@@ -18,6 +18,7 @@ class ProfileSpec:
     validity_seconds: int
     on_login: str
     mac_cookie_timeout: str = "1d"
+    lock_mac: bool = False
 
 
 @dataclass
@@ -105,6 +106,32 @@ class RouterDriverBase(ABC):
 
     @abstractmethod
     def clock(self) -> dict: ...
+
+    # --- scripts & planificateur (expiration autonome sur le routeur) ---
+    @abstractmethod
+    def ensure_script(self, name: str, source: str, policy: str) -> bool:
+        """Crée / met à jour un script /system script. Retourne True si modifié."""
+
+    @abstractmethod
+    def ensure_scheduler(self, name: str, interval: str, on_event: str, policy: str, start_time: str = "startup",
+                         comment: str = "") -> bool: ...
+
+    # --- anti-partage ---
+    @abstractmethod
+    def unbind_mac(self, name: str) -> None:
+        """Délie le code de l'appareil (il se liera au prochain appareil qui se connecte)."""
+
+    def hotspot_log(self) -> list[dict]:
+        """Entrées récentes du journal hotspot : [{id, time, message}]."""
+        return []
+
+    def address_list(self, list_name: str) -> list[dict]:
+        """Entrées d'une address-list du pare-feu : [{address, comment, timeout}]."""
+        return []
+
+    def read(self, path: str) -> list[dict] | dict:
+        """Lecture brute de configuration (audit de sécurité)."""
+        raise RouterError("lecture non disponible")
 
     def close(self) -> None:  # pragma: no cover
         pass

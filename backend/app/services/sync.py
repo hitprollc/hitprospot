@@ -20,11 +20,15 @@ from sqlalchemy.orm import Session
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
 from ..models import Plan, Reseller, Router, Sale, Voucher, VoucherStatus, utcnow
-from .vouchers import push_vouchers
+from .vouchers import ensure_router_scripts, profile_spec, push_vouchers
 
 log = logging.getLogger("hitprospot.sync")
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 GRACE = timedelta(minutes=2)
+SCRIPTS_CHECK_EVERY = timedelta(minutes=30)
+# Une date routeur antérieure à 2024 signifie une horloge non synchronisée (pas de pile RTC
+# sur le hAP ax² : après une coupure de courant l'heure repart de 1970 jusqu'au NTP).
+MIN_PLAUSIBLE = datetime(2024, 1, 1, tzinfo=timezone.utc)
 
 
 def parse_comment(comment: str) -> dict[str, str]:
@@ -63,6 +67,88 @@ def parse_router_datetime(value: str, tz: str, today: datetime | None = None) ->
             dt += timedelta(days=1)
         return dt.astimezone(timezone.utc)
     return None
+
+
+def plausible(dt: datetime | None, now: datetime) -> datetime | None:
+    if dt is None or dt < MIN_PLAUSIBLE or dt > now + timedelta(days=1):
+        return None
+    return dt
+
+
+def epoch(value: str | None, now: datetime) -> datetime | None:
+    try:
+        return plausible(datetime.fromtimestamp(int(value), timezone.utc), now) if value else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _maintain_router(db: Session, router: Router, drv, now: datetime) -> None:
+    """Toutes les 30 min : réinstalle les scripts d'expiration et les profils (routeur réinitialisé,
+    installation mise à jour depuis une version précédente...)."""
+    last = (router.stats or {}).get("scripts_checked_at")
+    if last and now - datetime.fromisoformat(last) < SCRIPTS_CHECK_EVERY:
+        return
+    try:
+        ensure_router_scripts(drv)
+        for plan in db.execute(select(Plan).where(Plan.is_active.is_(True))).scalars():
+            drv.ensure_profile(profile_spec(plan))
+        router.stats = {**(router.stats or {}), "scripts_checked_at": now.isoformat()}
+    except RouterError as e:
+        log.warning("%s : maintenance des scripts impossible : %s", router.name, e)
+
+
+_MAC = re.compile(r"([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})")
+_IP = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
+
+
+def _classify(message: str) -> str | None:
+    m = message.lower()
+    if "login failed" not in m:
+        return None
+    if "mac" in m:
+        return "mac_mismatch"  # code lié à un autre appareil (anti-partage)
+    if "limit" in m or "uptime" in m or "traffic" in m:
+        return "limit_reached"
+    if "already" in m or "shared" in m or "no more sessions" in m:
+        return "too_many_devices"
+    return "login_failed"
+
+
+def collect_security_events(db: Session, router: Router, drv) -> int:
+    """Journalise les tentatives refusées (journal hotspot) et la détection de partage (TTL)."""
+    from ..models import SecurityEvent
+
+    found: list[tuple[str, dict]] = []
+    try:
+        for e in drv.hotspot_log():
+            kind = _classify(e.get("message", ""))
+            if not kind:
+                continue
+            msg = e["message"]
+            code = msg.split(" ", 1)[0].strip("-> ").split("(")[0] if not msg.startswith("->") else ""
+            mm, mi = _MAC.search(msg), _IP.search(msg)
+            mac, ip = (mm.group(1) if mm else ""), (mi.group(1) if mi else "")
+            found.append((f"log:{e.get('time', '')}:{msg}"[:128], {"kind": kind, "code": code[:32], "mac": mac, "ip": ip, "message": msg}))
+        for a in drv.address_list("hps-tethering"):
+            day = utcnow().strftime("%Y%m%d")
+            found.append((f"ttl:{a['address']}:{day}", {"kind": "tethering", "ip": a["address"],
+                                                         "message": "TTL décrémenté : partage de connexion probable"}))
+    except RouterError as e:
+        log.debug("%s : journal de sécurité indisponible : %s", router.name, e)
+        return 0
+    if not found:
+        return 0
+    keys = {k for k, _ in found}
+    existing = set(db.execute(select(SecurityEvent.dedup_key).where(SecurityEvent.router_id == router.id,
+                                                                     SecurityEvent.dedup_key.in_(keys))).scalars())
+    added = 0
+    for key, data in found:
+        if key in existing:
+            continue
+        existing.add(key)
+        db.add(SecurityEvent(router_id=router.id, dedup_key=key, **data))
+        added += 1
+    return added
 
 
 def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id: int | None = None) -> Sale | None:
@@ -124,9 +210,12 @@ def sync_router(db: Session, router: Router) -> dict:
         "rx_bytes": sum(a.bytes_in for a in active),
         "tx_bytes": sum(a.bytes_out for a in active),
         "synced_at": now.isoformat(),
+        "scripts_checked_at": (router.stats or {}).get("scripts_checked_at"),
     }
     report["online"] = True
 
+    _maintain_router(db, router, drv, now)
+    collect_security_events(db, router, drv)
     plans = {p.id: p for p in db.execute(select(Plan)).scalars()}
     vouchers = db.execute(
         select(Voucher).where(
@@ -146,7 +235,7 @@ def sync_router(db: Session, router: Router) -> dict:
                     to_push.append(v)
                 continue
             if v.status == VoucherStatus.active or v.first_login_at:
-                v.status = VoucherStatus.expired  # supprimé par le scheduler du routeur
+                v.status = VoucherStatus.expired  # supprimé par le routeur (ancienne version des scripts)
                 report["expired"] += 1
             else:
                 v.status = VoucherStatus.deleted
@@ -162,10 +251,13 @@ def sync_router(db: Session, router: Router) -> dict:
             v.last_mac = u.mac
         meta = parse_comment(u.comment)
         tz = "UTC" if meta.get("tz") == "UTC" else router.timezone
+        v.bound_mac = meta.get("mac", "")[:32]
         if "first" in meta and not v.first_login_at:
-            v.first_login_at = parse_router_datetime(meta["first"], tz) or now
-        if "exp" in meta and not v.expires_at:
-            v.expires_at = parse_router_datetime(meta["exp"], tz)
+            # horloge du routeur non fiable (1970...) : on retient l'heure du VPS
+            v.first_login_at = plausible(parse_router_datetime(meta["first"], tz), now) or now
+        exp = epoch(meta.get("xts"), now) or (plausible(parse_router_datetime(meta["exp"], tz), now) if "exp" in meta else None)
+        if exp and (not v.expires_at or v.expires_at != exp):
+            v.expires_at = exp
         if (v.first_login_at or sessions) and v.status == VoucherStatus.new:
             v.status = VoucherStatus.active
             v.first_login_at = v.first_login_at or now
@@ -173,6 +265,15 @@ def sync_router(db: Session, router: Router) -> dict:
                 v.expires_at = v.first_login_at + timedelta(seconds=plan.validity_seconds)
             record_sale(db, v)
             report["activated"] += 1
+
+        # Expiré par le routeur (script hps-expire) : historique conservé sur le MikroTik même
+        # si le VPS était injoignable. On enregistre (vente comprise) puis on nettoie le routeur.
+        if "expired" in meta and u.disabled:
+            if v.status != VoucherStatus.expired:
+                v.status = VoucherStatus.expired
+                report["expired"] += 1
+            to_remove.append(v)
+            continue
 
         exhausted = False
         if plan and plan.data_limit_bytes and (u.bytes_in + u.bytes_out) >= plan.data_limit_bytes:
@@ -184,10 +285,12 @@ def sync_router(db: Session, router: Router) -> dict:
         if exhausted and v.status in (VoucherStatus.active, VoucherStatus.new) and v.first_login_at:
             to_remove.append(v)
 
+    db.commit()  # l'activation / la vente est enregistrée AVANT tout nettoyage du routeur
     for v in to_remove:
         try:
             drv.remove_user(v.code)
-            v.status = VoucherStatus.expired
+            if v.status != VoucherStatus.expired:
+                v.status = VoucherStatus.expired
             report["removed"] += 1
         except RouterError as e:
             log.warning("suppression %s impossible: %s", v.code, e)

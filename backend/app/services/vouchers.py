@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..mikrotik.base import HotspotUserSpec, ProfileSpec, RouterError, format_ros_duration
 from ..mikrotik.factory import get_driver
-from ..mikrotik.scripts import on_login_script
+from ..mikrotik.scripts import GUARD_SCHEDULER, ROUTER_SCRIPTS, SCRIPT_POLICY, on_login_script
 from ..models import Plan, Reseller, Router, User, Voucher, VoucherBatch
 
 CHARSETS = {
@@ -27,14 +27,24 @@ def profile_spec(plan: Plan) -> ProfileSpec:
         rate_limit=f"{plan.rate_up}/{plan.rate_down}",
         shared_users=max(1, plan.shared_users),
         validity_seconds=plan.validity_seconds,
-        on_login=on_login_script(plan.validity_seconds),
+        on_login=on_login_script(plan.validity_seconds, plan.lock_mac),
         mac_cookie_timeout=cookie,
+        lock_mac=plan.lock_mac,
     )
+
+
+def ensure_router_scripts(drv) -> None:
+    """Installe / met à jour les scripts d'expiration autonome (hps-start, hps-expire, hps-guard)."""
+    for name, source in ROUTER_SCRIPTS.items():
+        drv.ensure_script(name, source, SCRIPT_POLICY)
+    g = GUARD_SCHEDULER
+    drv.ensure_scheduler(g["name"], g["interval"], g["on-event"], g["policy"], g["start-time"], g["comment"])
 
 
 def sync_plan_to_router(db: Session, plan: Plan, router: Router) -> None:
     drv = get_driver(db, router)
     try:
+        ensure_router_scripts(drv)
         drv.ensure_profile(profile_spec(plan))
     finally:
         drv.close()
@@ -77,6 +87,7 @@ def push_vouchers(db: Session, router: Router, vouchers: list[Voucher]) -> tuple
     errors: list[str] = []
     ok = 0
     try:
+        ensure_router_scripts(drv)
         for p in plans.values():
             drv.ensure_profile(profile_spec(p))
         results = dict(drv.add_users([user_spec(v, plans[v.plan_id], router) for v in vouchers]))
@@ -101,7 +112,7 @@ def push_vouchers(db: Session, router: Router, vouchers: list[Voucher]) -> tuple
     return ok, errors
 
 
-def generate_batch(
+def create_batch_records(
     db: Session,
     *,
     plan: Plan,
@@ -114,8 +125,8 @@ def generate_batch(
     charset: str = "digits",
     same_password: bool = True,
     note: str = "",
-    push: bool = True,
-) -> tuple[VoucherBatch, list[Voucher], list[str]]:
+) -> tuple[VoucherBatch, list[Voucher]]:
+    """Crée le lot et ses codes dans la transaction courante (flush, sans commit ni envoi au routeur)."""
     if not 1 <= quantity <= MAX_BATCH:
         raise ValueError(f"quantité entre 1 et {MAX_BATCH}")
     if not 4 <= code_length <= 16:
@@ -162,6 +173,29 @@ def generate_batch(
         )
         db.add(v)
         vouchers.append(v)
+    db.flush()
+    return batch, vouchers
+
+
+def generate_batch(
+    db: Session,
+    *,
+    plan: Plan,
+    router: Router,
+    quantity: int,
+    created_by: User | None,
+    reseller: Reseller | None = None,
+    prefix: str = "",
+    code_length: int = 6,
+    charset: str = "digits",
+    same_password: bool = True,
+    note: str = "",
+    push: bool = True,
+) -> tuple[VoucherBatch, list[Voucher], list[str]]:
+    batch, vouchers = create_batch_records(
+        db, plan=plan, router=router, quantity=quantity, created_by=created_by, reseller=reseller,
+        prefix=prefix, code_length=code_length, charset=charset, same_password=same_password, note=note,
+    )
     db.commit()
 
     errors: list[str] = []

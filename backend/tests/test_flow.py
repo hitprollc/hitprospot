@@ -50,7 +50,9 @@ def test_activation_sale_and_expiry(db, admin):
     v.expires_at = utcnow() - timedelta(minutes=10)
     db.commit()
     drv = DemoDriver(db, router.id)
-    drv.st["users"][v.code].pop("exp_ts", None)
+    u = drv.st["users"][v.code]
+    u.pop("exp_ts", None)  # le scheduler du routeur n'a pas fonctionné
+    u["comment"] = u["comment"].split("|xts=")[0] + f"|xts={int((utcnow() - timedelta(minutes=10)).timestamp())}"
     drv._save()
     rep = sync_router(db, router)
     assert rep["removed"] == 1 and db.get(Voucher, v.id).status == VoucherStatus.expired

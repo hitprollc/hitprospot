@@ -38,6 +38,7 @@ def enabled_providers(db: Session) -> list[str]:
     for name in PROVIDERS:
         if name == "demo" and not get_settings().demo_mode:
             continue  # le paiement simulé n'est JAMAIS disponible hors mode démo
-        if cfg.get(f"{name}_enabled") and get_provider(name, db).is_configured():
+        prov = get_provider(name, db)
+        if cfg.get(f"{name}_enabled") and prov.operational and prov.is_configured():
             out.append(name)
     return out

@@ -5,7 +5,7 @@ import time
 
 from .config import get_settings
 from .db import SessionLocal
-from .services.payments import check_pending
+from .services.payments import check_pending, reconcile
 from .services.sync import sync_all
 
 log = logging.getLogger("hitprospot.worker")
@@ -35,6 +35,9 @@ def main() -> None:
             paid = check_pending(db)
             if paid:
                 log.info("%s paiement(s) confirmé(s) par revérification", paid)
+            rec = reconcile(db)
+            if rec["recovered"] or rec["errors"]:
+                log.warning("réconciliation des paiements : %s", rec)
         except Exception:
             log.exception("cycle de synchronisation")
         finally:

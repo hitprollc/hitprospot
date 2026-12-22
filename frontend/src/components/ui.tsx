@@ -1,6 +1,8 @@
-import { createContext, useContext, useState, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from 'react'
+import { useState, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from 'react'
+import { cx } from '../lib/cx'
+import { ToastCtx } from '../lib/toast'
 
-export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+
 
 export function Card({ children, className, title, action }: { children: ReactNode; className?: string; title?: ReactNode; action?: ReactNode }) {
   return (
@@ -131,7 +133,6 @@ export function Stat({ label, value, sub, icon }: { label: string; value: ReactN
 
 // --- Toasts -------------------------------------------------------------
 type Toast = { id: number; text: string; kind: 'ok' | 'err' }
-const ToastCtx = createContext<(text: string, kind?: 'ok' | 'err') => void>(() => {})
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([])
   const push = (text: string, kind: 'ok' | 'err' = 'ok') => {
@@ -150,4 +151,3 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </ToastCtx.Provider>
   )
 }
-export const useToast = () => useContext(ToastCtx)

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { dateTime, money } from '../lib/format'
 import { Badge, Button, Input, PageHeader, Select, Stat, Table, Td } from '../components/ui'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/authContext'
 
 export default function Sales() {
   const { t, lang, currency } = useI18n()

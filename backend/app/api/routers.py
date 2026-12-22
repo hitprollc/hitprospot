@@ -13,8 +13,9 @@ from ..deps import admin_only, staff
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
 from ..mikrotik.scripts import hotspot_setup_script, provisioning_script
+from ..mikrotik.security import audit_router, security_script
 from ..models import Plan, Router, RouterDriver, User
-from ..schemas import HotspotScriptIn, RouterIn, RouterOut
+from ..schemas import HotspotScriptIn, RouterIn, RouterOut, SecurityScriptIn
 from ..security import decrypt_secret, encrypt_secret
 from ..services import integrations, wireguard
 from ..services.audit import audit
@@ -31,6 +32,12 @@ def _get(db: Session, router_id: int) -> Router:
     return r
 
 
+def _check_tls(data: RouterIn) -> None:
+    s = get_settings()
+    if data.driver == RouterDriver.routeros and not data.use_tls and s.is_production and not s.allow_insecure_http:
+        raise HTTPException(422, "En production, l'API RouterOS doit utiliser HTTPS (www-ssl)")
+
+
 @router.get("", response_model=list[RouterOut])
 def list_routers(db: Session = Depends(get_db), _: User = Depends(staff)):
     return db.execute(select(Router).order_by(Router.name)).scalars().all()
@@ -43,6 +50,7 @@ def get_router(router_id: int, db: Session = Depends(get_db), _: User = Depends(
 
 @router.post("", response_model=RouterOut, status_code=201)
 def create_router(data: RouterIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    _check_tls(data)
     r = Router(**data.model_dump(exclude={"api_password"}))
     r.api_password_enc = encrypt_secret(data.api_password or secrets.token_urlsafe(18))
     if data.driver == RouterDriver.routeros:
@@ -69,10 +77,14 @@ def create_router(data: RouterIn, db: Session = Depends(get_db), me: User = Depe
 @router.put("/{router_id}", response_model=RouterOut)
 def update_router(router_id: int, data: RouterIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
     r = _get(db, router_id)
+    _check_tls(data)
+    old = (r.host, r.port)
     for k, v in data.model_dump(exclude={"api_password", "driver"}).items():
         setattr(r, k, v)
     if not r.host and r.wg_ip:
         r.host = r.wg_ip
+    if (r.host, r.port) != old:  # autre équipement : nouveau certificat à épingler
+        r.tls_cert_pem, r.tls_fingerprint = "", ""
     if data.api_password:
         r.api_password_enc = encrypt_secret(data.api_password)
     audit(db, me, "update", "router", r.id)
@@ -181,3 +193,36 @@ def push_portal(router_id: int, db: Session = Depends(get_db), _: User = Depends
     except RouterError as e:
         errors.append(str(e))
     return {"pushed": done, "errors": errors}
+
+
+@router.post("/{router_id}/tls-reset", response_model=RouterOut)
+def tls_reset(router_id: int, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    """Oublie le certificat épinglé (certificat du routeur régénéré) ; le suivant sera épinglé."""
+    r = _get(db, router_id)
+    audit(db, me, "tls_reset", "router", r.id, old_sha256=r.tls_fingerprint)
+    r.tls_cert_pem, r.tls_fingerprint = "", ""
+    db.commit()
+    return r
+
+
+@router.get("/{router_id}/security-audit")
+def security_audit(router_id: int, db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    if r.driver == RouterDriver.demo:
+        raise HTTPException(400, "Audit indisponible sur un routeur simulé : il lit la configuration d'un vrai MikroTik")
+    try:
+        drv = get_driver(db, r)
+        try:
+            return {"router": r.name, "checks": audit_router(drv)}
+        finally:
+            drv.close()
+    except RouterError as e:
+        raise HTTPException(502, f"Routeur : {e}")
+
+
+@router.post("/{router_id}/security-script", response_class=PlainTextResponse)
+def security_script_ep(router_id: int, data: SecurityScriptIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    r = _get(db, router_id)
+    audit(db, me, "security_script", "router", r.id)
+    db.commit()
+    return security_script(**data.model_dump())

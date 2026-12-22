@@ -134,11 +134,25 @@ la valeur du tableau de bord est prioritaire, **Effacer** revient à celle du `.
 4. **Portail captif** → activer « Achat en ligne » et MonCash. Faites un achat test en sandbox,
    puis ne passez à `live` qu'après correction des risques et validation de bout en bout.
 
-### NatCash
+### NatCash (non opérationnel)
 
-Natcom fournit l'URL de l'API, la clé et le secret après signature du contrat marchand : saisissez-les
-dans **Intégrations > NatCash**. Le dialogue avec l'API NatCash reste à finaliser avec leur
-documentation (`backend/app/payments/natcash.py`, méthodes `create` et `verify`). Laissez NatCash désactivé tant que l'intégration n'est pas opérationnelle.
+Natcom ne publie pas de documentation d'API marchande : elle est remise après signature du contrat.
+Aucun appel n'a donc été inventé : NatCash est marqué **Non opérationnel** et n'est **jamais proposé
+aux clients**, même activé. Dès réception de la documentation officielle, l'intégration se termine
+dans `backend/app/payments/natcash.py` (`create`, `verify`, `test`, puis `operational = True`).
+
+### Sécurité des paiements
+
+* Le statut « payé » vient toujours d'une **vérification serveur** auprès du fournisseur (montant,
+  devise, référence de commande), jamais des paramètres de l'URL de retour.
+* Un paiement confirmé donne droit à **un seul code** : la confirmation, la création du code et la
+  vente sont enregistrées dans une même transaction, avec verrou contre les retours simultanés.
+* Une même transaction fournisseur ne peut pas valider deux commandes.
+* La page qui affiche le code est réservée au navigateur de l'acheteur (jeton secret). S'il l'a
+  fermée, il retrouve son code avec le numéro de téléphone utilisé pour payer.
+* **Paiements en ligne > Réconciliation** liste les anomalies (payé sans code, code non envoyé au
+  routeur, attente prolongée, erreurs) ; le worker les rattrape automatiquement chaque minute.
+  **Historique** montre chaque étape d'une commande.
 
 ### Stripe, PayPal, Cash App (paiements en USD)
 
@@ -195,6 +209,13 @@ Le script tente une sauvegarde, récupère la dernière version de `main` (`git 
 
 Après la mise à jour, vérifiez les journaux, `/api/health`, l'accès au tableau de bord, la connexion MikroTik et un voucher de test. Ne revenez pas à une version antérieure sans vérifier la compatibilité du schéma PostgreSQL et disposer d'une sauvegarde.
 
+> **Mise à jour 1.1 (audit de sécurité)** : migration automatique (aucune donnée perdue). Ensuite,
+> dans **Routeurs**, cliquez **Synchroniser** sur chaque routeur : les nouveaux scripts
+> d'expiration sont installés et le certificat du routeur est épinglé. RouterOS **7.12 minimum**.
+> Le tableau de bord exige désormais HTTPS : sans domaine, `update.sh` ajoute
+> `HPS_ALLOW_INSECURE_HTTP=true` pour ne pas vous bloquer, configurez un domaine dès que possible.
+> Les sessions ouvertes sont déconnectées (nouveau format de jeton) : reconnectez-vous.
+
 ## 7. Exploitation courante
 
 | Action | Commande (dans /opt/hitprospot) |
@@ -238,3 +259,7 @@ Vérifiez les migrations, le tableau de bord et les tunnels après restauration.
 | Voucher non fonctionnel | Routeur en ligne, code effectivement envoyé, horloge/NTP, profils et sessions |
 
 Ne désactivez pas le pare-feu ou les contrôles TLS pour résoudre un problème de connexion.
+
+Compte verrouillé après trop d'échecs de connexion : attendez la fin du délai, ou réinitialisez le
+mot de passe avec la commande `create-admin` ci-dessus (ce qui lève aussi le verrouillage).
+Sécurité, protocole de validation sur MikroTik réel et risques restants : [SECURITE.md](SECURITE.md).

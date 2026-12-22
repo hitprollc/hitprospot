@@ -5,6 +5,7 @@ _db = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
 os.environ["HPS_DATABASE_URL"] = f"sqlite:///{_db}"
 os.environ["HPS_SECRET_KEY"] = "test-secret-key-test-secret-key-123"
 os.environ["HPS_DEMO_MODE"] = "true"
+os.environ["HPS_ENV"] = "test"
 os.environ["HPS_PUBLIC_URL"] = "http://testserver"
 os.environ.pop("HPS_ADMIN_PASSWORD", None)
 

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
-import { useAuth } from '../lib/auth'
-import { useI18n, type Lang } from '../lib/i18n'
+import { useAuth } from '../lib/authContext'
+import { useI18n, type Lang } from '../lib/i18nContext'
 import { Button, Field, Input } from '../components/ui'
 
 export default function Login() {

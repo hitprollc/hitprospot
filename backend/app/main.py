@@ -1,24 +1,49 @@
 import logging
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import auth, dashboard, integrations, payments, plans, public, resellers, routers, sales, sessions, settings, sites, users, vouchers
+from .api import auth, dashboard, integrations, payments, plans, public, resellers, routers, sales, security, sessions, settings, sites, users, vouchers
 from .config import get_settings
 from .db import SessionLocal
 from .seed import ensure_admin, seed_demo
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 s = get_settings()
-app = FastAPI(title="HitProSpot API", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+if s.is_production and s.weak_secret():
+    # HPS_SECRET_KEY protège les sessions ET chiffre les mots de passe MikroTik / clés WireGuard.
+    raise RuntimeError("HPS_SECRET_KEY absent ou trop faible : générez-le avec `openssl rand -hex 32`")
+_docs = not s.is_production or s.demo_mode
+app = FastAPI(title="HitProSpot API", version="1.1.0", docs_url="/api/docs" if _docs else None,
+              openapi_url="/api/openapi.json" if _docs else None, redoc_url=None)
+
+
+@app.middleware("http")
+async def security_layer(request: Request, call_next):
+    path = request.url.path
+    # Production : aucune action d'administration en HTTP clair (identifiants, jetons, secrets).
+    if (s.is_production and not s.allow_insecure_http and request.url.scheme != "https"
+            and path.startswith("/api/") and not path.startswith(("/api/public/", "/api/health"))):
+        return JSONResponse({"detail": "HTTPS obligatoire pour l'administration (configurez HPS_DOMAIN)"}, status_code=403)
+    response = await call_next(request)
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    h.setdefault("Referrer-Policy", "no-referrer" if path.startswith(("/buy", "/api/public")) else "strict-origin-when-cross-origin")
+    if path.startswith("/api/") or path.startswith("/buy"):
+        h.setdefault("Cache-Control", "no-store")
+    if request.url.scheme == "https":
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
 
 if s.cors_list:
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-for m in (auth, users, sites, routers, plans, vouchers, sessions, sales, resellers, payments, dashboard, settings, integrations, public):
+for m in (auth, users, sites, routers, plans, vouchers, sessions, sales, resellers, payments, dashboard, settings, integrations,
+          security, public):
     app.include_router(m.router)
 
 

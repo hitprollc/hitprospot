@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -76,6 +77,11 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     reseller_id: Mapped[int | None] = mapped_column(ForeignKey("resellers.id", ondelete="SET NULL"))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Protection contre la force brute : verrouillage temporaire après échecs répétés
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Incrémenté à chaque changement de mot de passe / rôle : invalide les anciens jetons
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     reseller: Mapped[Reseller | None] = relationship(foreign_keys=[reseller_id])
 
@@ -102,6 +108,9 @@ class Router(TimestampMixin, Base):
     host: Mapped[str] = mapped_column(String(255), default="")
     port: Mapped[int] = mapped_column(Integer, default=443)
     use_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Certificat TLS du routeur épinglé (empreinte SHA-256 + PEM) : vérifié à chaque connexion
+    tls_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    tls_cert_pem: Mapped[str] = mapped_column(Text, default="", server_default="")
     api_username: Mapped[str] = mapped_column(String(64), default="hitprospot")
     api_password_enc: Mapped[str] = mapped_column(Text, default="")
     # WireGuard
@@ -141,6 +150,8 @@ class Plan(TimestampMixin, Base):
     rate_down: Mapped[str] = mapped_column(String(16), default="2M")
     rate_up: Mapped[str] = mapped_column(String(16), default="1M")
     shared_users: Mapped[int] = mapped_column(Integer, default=1)  # appareils simultanés par code
+    # Anti-partage : le code est lié à l'adresse MAC du 1er appareil (appliqué par le MikroTik)
+    lock_mac: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     price_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     price_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -207,6 +218,7 @@ class Voucher(Base):
     first_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_mac: Mapped[str] = mapped_column(String(32), default="")
+    bound_mac: Mapped[str] = mapped_column(String(32), default="", server_default="")  # MAC verrouillée
     bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
     bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)
@@ -241,6 +253,12 @@ class Sale(Base):
 
 class Payment(TimestampMixin, Base):
     __tablename__ = "payments"
+    __table_args__ = (
+        # une transaction fournisseur ne peut servir qu'à une seule commande (anti-rejeu)
+        Index("uq_payment_provider_ref", "provider", "provider_reference", unique=True,
+              postgresql_where=text("provider_reference <> ''"), sqlite_where=text("provider_reference <> ''")),
+        UniqueConstraint("voucher_id", name="uq_payments_voucher_id"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     provider: Mapped[str] = mapped_column(String(20))  # moncash | natcash | demo
     order_id: Mapped[str] = mapped_column(String(64), unique=True)
@@ -249,7 +267,10 @@ class Payment(TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(3), default="HTG")
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
     router_id: Mapped[int] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"))
+    # un paiement confirmé donne droit à UN SEUL code (contrainte d'unicité en base)
     voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    # jeton secret donnant accès à la page de résultat (affichage du code)
+    access_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
     payer_phone: Mapped[str] = mapped_column(String(40), default="")
     provider_reference: Mapped[str] = mapped_column(String(128), default="")
     raw: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -258,6 +279,33 @@ class Payment(TimestampMixin, Base):
     plan: Mapped[Plan] = relationship()
     router: Mapped[Router] = relationship()
     voucher: Mapped[Voucher | None] = relationship()
+
+
+class PaymentEvent(Base):
+    """Journal des événements d'un paiement (création, retours, vérifications, erreurs, réconciliation)."""
+
+    __tablename__ = "payment_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"), index=True)
+    event: Mapped[str] = mapped_column(String(40))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class SecurityEvent(Base):
+    """Tentatives d'utilisation non autorisées remontées par les routeurs (journal hotspot, TTL...)."""
+
+    __tablename__ = "security_events"
+    __table_args__ = (UniqueConstraint("router_id", "dedup_key", name="uq_security_event_dedup"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))  # login_failed | mac_mismatch | tethering | ...
+    code: Mapped[str] = mapped_column(String(32), default="")
+    mac: Mapped[str] = mapped_column(String(32), default="")
+    ip: Mapped[str] = mapped_column(String(45), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    dedup_key: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class Setting(Base):

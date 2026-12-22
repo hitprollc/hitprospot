@@ -15,31 +15,118 @@ from __future__ import annotations
 from .base import format_ros_duration
 
 
-def on_login_script(validity_seconds: int) -> str:
-    """Script exécuté par le hotspot à chaque connexion d'un utilisateur du profil."""
-    if validity_seconds <= 0:
-        return (
-            ':local u $user\n'
-            ':local c [/ip hotspot user get [find where name=$u] comment]\n'
-            ':if ([:find $c "|first="] = nil) do={\n'
-            '  /ip hotspot user set [find where name=$u] comment=($c . "|first=" . [/system clock get date] . " " . [/system clock get time])\n'
-            '}\n'
-        )
-    validity = format_ros_duration(validity_seconds)
+# --- Scripts globaux installés sur chaque routeur (/system script) -------------------------
+# Ils sont appelés comme des fonctions : [:parse [/system script get <nom> source]] avec
+# des arguments nommés. Les codes sont alphanumériques (générés par HitProSpot) : pas
+# d'échappement nécessaire dans les chaînes.
+
+SCRIPT_POLICY = "read,write,policy,test"
+
+HPS_START = r""":local id [/ip hotspot user find where name=$u]
+:if ([:len $id] > 0) do={
+  :local c [/ip hotspot user get $id comment]
+  :if ([:len $m] > 0) do={
+    :if ([:find $c "|mac="] = nil) do={
+      /ip hotspot user set $id mac-address=$m
+      :set c ($c . "|mac=" . $m)
+      /ip hotspot user set $id comment=$c
+    }
+  }
+  :if ([:find $c "|xts="] = nil) do={
+    :local synced true
+    :do { :if ([/system ntp client get status] != "synchronized") do={ :set synced false } } on-error={}
+    :local d [/system clock get date]
+    :local t [/system clock get time]
+    :if ([:find $c "|first="] = nil) do={ :set c ($c . "|first=" . $d . " " . $t) }
+    :if ([:tonum $v] = 0) do={
+      /ip hotspot user set $id comment=$c
+    } else={
+      :if ($synced) do={
+        :local now ([:tonsec [:timestamp]] / 1000000000)
+        :local sn ("hps-exp-" . $u)
+        :if ([:len [/system scheduler find where name=$sn]] = 0) do={
+          :local ev (":local f [:parse [/system script get hps-expire source]]; \$f u=\"" . $u . "\"")
+          /system scheduler add name=$sn start-date=$d start-time=$t interval=$vs on-event=$ev policy=read,write,policy,test comment="hitprospot expiry"
+        }
+        /ip hotspot user set $id comment=($c . "|xts=" . ($now + [:tonum $v]))
+        :log info ("hitprospot: code " . $u . " active")
+      } else={
+        :if ([:find $c "|pend="] = nil) do={ :set c ($c . "|pend=" . $v . "/" . $vs) }
+        /ip hotspot user set $id comment=$c
+        :log warning ("hitprospot: horloge non synchronisee, demarrage differe pour " . $u)
+      }
+    }
+  }
+}
+"""
+
+HPS_EXPIRE = r""":local id [/ip hotspot user find where name=$u]
+:if ([:len $id] > 0) do={
+  :local c [/ip hotspot user get $id comment]
+  :if ([:find $c "|expired="] = nil) do={ :set c ($c . "|expired=" . [/system clock get date] . " " . [/system clock get time]) }
+  /ip hotspot user set $id disabled=yes comment=$c
+}
+/ip hotspot active remove [find where user=$u]
+/ip hotspot cookie remove [find where user=$u]
+/system scheduler remove [find where name=("hps-exp-" . $u)]
+:log info ("hitprospot: code " . $u . " expire")
+"""
+
+HPS_GUARD = r""":local synced true
+:do { :if ([/system ntp client get status] != "synchronized") do={ :set synced false } } on-error={}
+:if ($synced) do={
+  :local now ([:tonsec [:timestamp]] / 1000000000)
+  :local fe [:parse [/system script get hps-expire source]]
+  :local fs [:parse [/system script get hps-start source]]
+  :foreach id in=[/ip hotspot user find where disabled=no and comment~"^hps"] do={
+    :local c [/ip hotspot user get $id comment]
+    :local n [/ip hotspot user get $id name]
+    :local p [:find $c "|xts="]
+    :if ($p != nil) do={
+      :local r [:pick $c ($p + 5) [:len $c]]
+      :local e [:find $r "|"]
+      :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+      :if ($now >= [:tonum $r]) do={ $fe u=$n }
+    } else={
+      :local q [:find $c "|pend="]
+      :if ($q != nil) do={
+        :local r [:pick $c ($q + 6) [:len $c]]
+        :local e [:find $r "|"]
+        :if ($e != nil) do={ :set r [:pick $r 0 $e] }
+        :local s [:find $r "/"]
+        $fs u=$n v=[:pick $r 0 $s] vs=[:pick $r ($s + 1) [:len $r]] m=""
+      }
+    }
+  }
+}
+"""
+
+ROUTER_SCRIPTS = {"hps-start": HPS_START, "hps-expire": HPS_EXPIRE, "hps-guard": HPS_GUARD}
+GUARD_SCHEDULER = {"name": "hps-guard", "interval": "1m", "start-time": "startup",
+                   "on-event": "/system script run hps-guard", "policy": SCRIPT_POLICY,
+                   "comment": "hitprospot: expiration de secours"}
+
+
+def on_login_script(validity_seconds: int, lock_mac: bool = False) -> str:
+    """Script on-login du profil : démarre l'horloge d'expiration À LA 1re CONNEXION.
+
+    Tout se passe sur le MikroTik (aucun appel au VPS) :
+    - marque le code (comment) : |first=<date> |xts=<expiration epoch> [|mac=<mac>] ;
+    - crée le scheduler hps-exp-<code> qui désactivera le code à l'échéance (hps-expire) ;
+    - si l'horloge n'est pas synchronisée (coupure de courant, pas de NTP), le démarrage est
+      différé (|pend=) et le script hps-guard le lance dès que l'heure est fiable ;
+    - avec lock_mac, le code est lié à l'adresse MAC du 1er appareil (champ mac-address).
+    À l'expiration, le code est DÉSACTIVÉ (pas supprimé) et marqué |expired= : cet historique
+    persistant (configuration du routeur, conservé au redémarrage) permet au VPS d'enregistrer
+    la vente même s'il était injoignable pendant toute la validité.
+    """
+    validity = format_ros_duration(validity_seconds) if validity_seconds > 0 else "0s"
+    mac = '$"mac-address"' if lock_mac else '""'
     return (
-        ":local u $user\n"
-        ':local sn ("hps-exp-" . $u)\n'
-        ":if ([:len [/system scheduler find where name=$sn]] = 0) do={\n"
-        '  :local ev ("/ip hotspot active remove [find where user=\\"" . $u . "\\"]; '
-        '/ip hotspot cookie remove [find where user=\\"" . $u . "\\"]; '
-        '/ip hotspot user remove [find where name=\\"" . $u . "\\"]; '
-        '/system scheduler remove [find where name=\\"" . $sn . "\\"]")\n'
-        f"  /system scheduler add name=$sn start-date=[/system clock get date] start-time=[/system clock get time] interval={validity} on-event=$ev policy=read,write,policy,test comment=\"hitprospot expiry\"\n"
-        "  :delay 2s\n"
-        "  :local nr [/system scheduler get [find where name=$sn] next-run]\n"
-        "  :local c [/ip hotspot user get [find where name=$u] comment]\n"
-        '  /ip hotspot user set [find where name=$u] comment=($c . "|first=" . [/system clock get date] . " " . [/system clock get time] . "|exp=" . $nr)\n'
-        "}\n"
+        ':do {\n'
+        '  :local f [:parse [/system script get hps-start source]]\n'
+        f'  $f u=$user v={max(int(validity_seconds), 0)} vs="{validity}" m={mac}\n'
+        '} on-error={ :log error ("hitprospot: script hps-start absent ou en erreur pour " . $user) }\n'
     )
 
 

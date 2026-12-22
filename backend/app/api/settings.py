@@ -26,6 +26,7 @@ def read_settings(db: Session = Depends(get_db), _: User = Depends(any_user)):
             "wg_endpoint": wg["endpoint"],
             "wg_network": s.wg_network,
             "providers": {n: get_provider(n, db).is_configured() for n in PROVIDERS},
+            "providers_operational": {n: get_provider(n, db).operational for n in PROVIDERS},
         },
     }
 

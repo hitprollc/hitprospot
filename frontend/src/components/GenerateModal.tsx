@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/i18nContext'
 import { useFetch } from '../lib/useFetch'
 import { money } from '../lib/format'
-import { Button, Field, Input, Modal, Select, Toggle, useToast } from './ui'
+import { Button, Field, Input, Modal, Select, Toggle } from './ui'
+import { useToast } from '../lib/toast'
 
 export default function GenerateModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone?: () => void }) {
   const { t, lang } = useI18n()
@@ -13,11 +14,10 @@ export default function GenerateModal({ open, onClose, onDone }: { open: boolean
   const { data: plans } = useFetch<any[]>(open ? '/api/plans' : null)
   const { data: routers } = useFetch<any[]>(open ? '/api/routers' : null)
   const { data: resellers } = useFetch<any[]>(open ? '/api/resellers' : null)
-  const [f, setF] = useState<any>({ quantity: 20, prefix: '', code_length: 6, charset: 'digits', same_password: true, note: '', reseller_id: null })
+  const [form, setF] = useState<any>({ quantity: 20, prefix: '', code_length: 6, charset: 'digits', same_password: true, note: '', reseller_id: null })
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (plans && routers) setF((x: any) => ({ ...x, plan_id: x.plan_id ?? plans.find((p) => p.is_active)?.id, router_id: x.router_id ?? routers[0]?.id }))
-  }, [plans, routers])
+  // valeurs par défaut dérivées (1er forfait actif, 1er routeur) sans effet de bord
+  const f = { ...form, plan_id: form.plan_id ?? plans?.find((p) => p.is_active)?.id, router_id: form.router_id ?? routers?.[0]?.id }
   const plan = plans?.find((p) => p.id === f.plan_id)
   const submit = async () => {
     setBusy(true)

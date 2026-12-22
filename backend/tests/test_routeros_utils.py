@@ -33,11 +33,21 @@ def test_comment():
 
 def test_on_login_script():
     s = on_login_script(86400)
-    assert "interval=1d00:00:00" in s
-    assert 'hps-exp-' in s and "/ip hotspot user remove" in s and "|exp=" in s
+    assert 'vs="1d00:00:00"' in s and "v=86400" in s and 'm=""' in s and "hps-start" in s
     assert s.count("{") == s.count("}")
-    s0 = on_login_script(0)
-    assert "scheduler" not in s0 and "|first=" in s0
+    assert 'm=$"mac-address"' in on_login_script(3600, lock_mac=True)
+    assert "v=0 " in on_login_script(0)
+
+
+def test_router_scripts_balanced_and_safe():
+    """Scripts d'expiration autonome : désactivation (pas suppression) => historique persistant."""
+    from app.mikrotik.scripts import HPS_EXPIRE, HPS_GUARD, HPS_START
+    for src in (HPS_START, HPS_EXPIRE, HPS_GUARD):
+        assert src.count("{") == src.count("}") and src.count("[") == src.count("]") and src.count("(") == src.count(")")
+    assert "disabled=yes" in HPS_EXPIRE and "/ip hotspot user remove" not in HPS_EXPIRE and "|expired=" in HPS_EXPIRE
+    # l'horloge doit être synchronisée (NTP) avant de démarrer/échoir un code
+    assert 'ntp client get status' in HPS_START and 'ntp client get status' in HPS_GUARD and "|pend=" in HPS_START
+    assert "|xts=" in HPS_START and "mac-address=$m" in HPS_START
 
 
 def test_provisioning_script():

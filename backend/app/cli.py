@@ -24,6 +24,8 @@ def main(argv: list[str]) -> int:
         u = db.execute(select(User).where(func.lower(User.email) == argv[1].lower())).scalar_one_or_none()
         if u:
             u.password_hash, u.role, u.is_active = hash_password(argv[2]), Role.admin, True
+            u.failed_logins, u.locked_until = 0, None  # lève le verrouillage anti force brute
+            u.token_version = (u.token_version or 0) + 1
         else:
             db.add(User(email=argv[1], full_name="Administrateur", password_hash=hash_password(argv[2]), role=Role.admin))
         db.commit()

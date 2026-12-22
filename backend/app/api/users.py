@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import admin_only
-from ..models import User
+from ..models import Role, User
 from ..schemas import UserIn, UserOut
 from ..security import hash_password
 from ..services.audit import audit
@@ -22,6 +22,8 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(admin_only)):
 def create_user(data: UserIn, db: Session = Depends(get_db), me: User = Depends(admin_only)):
     if not data.password:
         raise HTTPException(422, "Mot de passe requis (8 caractères min.)")
+    if data.role == Role.reseller and not data.reseller_id:
+        raise HTTPException(422, "Un compte revendeur doit être lié à un revendeur")
     u = User(**data.model_dump(exclude={"password"}), password_hash=hash_password(data.password))
     db.add(u)
     try:
@@ -39,10 +41,17 @@ def update_user(user_id: int, data: UserIn, db: Session = Depends(get_db), me: U
     u = db.get(User, user_id)
     if not u:
         raise HTTPException(404)
+    old_role, old_active = u.role, u.is_active
     for k, v in data.model_dump(exclude={"password"}).items():
         setattr(u, k, v)
+    if data.role == Role.reseller and not data.reseller_id:
+        db.rollback()
+        raise HTTPException(422, "Un compte revendeur doit être lié à un revendeur")
     if data.password:
         u.password_hash = hash_password(data.password)
+        u.failed_logins, u.locked_until = 0, None
+    if data.password or u.role != old_role or u.is_active != old_active:
+        u.token_version = (u.token_version or 0) + 1  # révoque les jetons existants
     if u.id == me.id and (not u.is_active or u.role != me.role):
         db.rollback()
         raise HTTPException(400, "Vous ne pouvez pas vous désactiver ou changer votre propre rôle")

@@ -4,12 +4,13 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import staff
-from ..models import Payment, PaymentStatus, User
+from ..deps import admin_only
+from ..models import Payment, PaymentEvent, PaymentStatus, User
 from ..payments.base import PaymentError, VerifyResult
 from ..payments.registry import get_provider
 from ..schemas import PaymentOut
 from ..services.audit import audit
-from ..services.payments import fulfill
+from ..services.payments import fulfill, log_event, reconcile, reconciliation_report
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -29,6 +30,26 @@ def list_payments(db: Session = Depends(get_db), _: User = Depends(staff), statu
     total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar()
     rows = db.execute(stmt.order_by(Payment.id.desc()).offset((page - 1) * size).limit(size)).scalars().all()
     return {"items": [_out(p) for p in rows], "total": total, "page": page, "size": size}
+
+
+@router.get("/reconciliation")
+def reconciliation(db: Session = Depends(get_db), _: User = Depends(staff)):
+    """Anomalies : payé sans code, code non poussé, attente prolongée, erreurs récentes."""
+    return reconciliation_report(db)
+
+
+@router.post("/reconcile")
+def reconcile_now(db: Session = Depends(get_db), me: User = Depends(admin_only)):
+    out = reconcile(db)
+    audit(db, me, "payments_reconcile", "payment", "", **out)
+    db.commit()
+    return {**out, "report": reconciliation_report(db)}
+
+
+@router.get("/{payment_id}/events")
+def events(payment_id: int, db: Session = Depends(get_db), _: User = Depends(staff)):
+    rows = db.execute(select(PaymentEvent).where(PaymentEvent.payment_id == payment_id).order_by(PaymentEvent.id)).scalars()
+    return [{"event": e.event, "detail": e.detail, "created_at": e.created_at} for e in rows]
 
 
 def _pending(db: Session, payment_id: int) -> Payment:
@@ -58,6 +79,7 @@ def approve(payment_id: int, data: dict = Body(default={}), db: Session = Depend
 def reject(payment_id: int, db: Session = Depends(get_db), me: User = Depends(staff)):
     p = _pending(db, payment_id)
     p.status = PaymentStatus.failed
+    log_event(db, p.id, "rejected", by=me.email)
     audit(db, me, "payment_reject", "payment", p.id, order=p.order_id)
     db.commit()
     return _out(p)

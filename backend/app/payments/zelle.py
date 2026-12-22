@@ -26,7 +26,7 @@ class ZelleProvider(PaymentProvider):
     def create(self, payment: Payment, return_url: str) -> CreateResult:
         if not self.is_configured():
             raise PaymentError("Zelle non configuré")
-        return CreateResult(redirect_url=f"/buy/manual/{payment.order_id}")
+        return CreateResult(redirect_url=f"/buy/manual/{payment.order_id}?t={payment.access_token}")
 
     def verify(self, payment: Payment, params: dict) -> VerifyResult:
         # La validation se fait uniquement par un administrateur (voir api/payments.py).

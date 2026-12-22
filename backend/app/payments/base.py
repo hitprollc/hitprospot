@@ -35,6 +35,8 @@ class PaymentProvider(ABC):
     label: str = ""
     currency: str = "USD"  # devise encaissée par ce fournisseur
     manual: bool = False  # True : paiement validé à la main par un administrateur (Zelle)
+    # False : intégration non finalisée (pas de documentation officielle) -> jamais proposée aux clients
+    operational: bool = True
 
     @abstractmethod
     def is_configured(self) -> bool: ...

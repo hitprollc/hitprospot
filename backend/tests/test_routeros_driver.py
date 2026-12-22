@@ -7,7 +7,7 @@ from app.mikrotik.routeros import RouterOSDriver
 
 
 def make(handler):
-    d = RouterOSDriver("10.66.0.2", 443, "u", "p")
+    d = RouterOSDriver("10.66.0.2", 443, "u", "p", insecure=True)
     d.client = httpx.Client(transport=httpx.MockTransport(handler), auth=("u", "p"))
     return d
 
@@ -44,3 +44,28 @@ def test_list_and_errors():
     assert a.uptime_seconds == 3723 and a.bytes_out == 20 and a.mac == "AA:BB"
     res = d.add_users([HotspotUserSpec("1", "1", "p", "c")])
     assert res[0][1] and "already have" in res[0][1]
+
+
+def test_scripts_and_unbind_mac():
+    calls = []
+    store = {"/rest/system/script": [{".id": "*S", "name": "hps-start", "source": "OLD", "policy": "read"}],
+             "/rest/ip/hotspot/user": [{".id": "*U", "name": "123", "comment": "hps|v=1|mac=AA:BB:CC:DD:EE:FF|first=x"}]}
+
+    def h(req: httpx.Request):
+        calls.append((req.method, req.url.path, json.loads(req.content or b"null")))
+        if req.method == "GET":
+            rows = store.get(req.url.path, [])
+            name = req.url.params.get("name")
+            return httpx.Response(200, json=[r for r in rows if not name or r.get("name") == name])
+        return httpx.Response(200, json={})
+
+    d = make(h)
+    assert d.ensure_script("hps-start", "NEW", "read,write,policy,test") is True
+    assert calls[-1][:2] == ("PATCH", "/rest/system/script/*S") and calls[-1][2]["source"] == "NEW"
+    assert d.ensure_script("hps-expire", "X", "read") is True and calls[-1][0] == "PUT"
+    store["/rest/system/script"][0].update(source="NEW", policy="read,write,policy,test")
+    n = len(calls)
+    assert d.ensure_script("hps-start", "NEW", "read,write,policy,test") is False and len(calls) == n + 1
+    d.unbind_mac("123")
+    patch = [c for c in calls if c[0] == "PATCH" and c[1] == "/rest/ip/hotspot/user/*U"][0][2]
+    assert patch["mac-address"] == "00:00:00:00:00:00" and "|mac=" not in patch["comment"]
