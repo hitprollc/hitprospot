@@ -50,6 +50,15 @@ def main() -> None:
                 db.rollback()
                 log.exception("sauvegarde automatique")
             try:
+                from .services.webpush import check_expiring
+
+                n = check_expiring(db)
+                if n:
+                    log.info("%s alerte(s) d'expiration envoyée(s) aux téléphones", n)
+            except Exception:
+                db.rollback()
+                log.exception("alertes push")
+            try:
                 check_alerts(db)
             except Exception:  # une alerte ne doit jamais bloquer la synchro
                 db.rollback()

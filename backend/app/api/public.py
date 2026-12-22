@@ -17,6 +17,7 @@ from ..services import integrations
 from ..services.payments import create_payment, fulfill, log_event, record_error
 from ..services.portal import MIKROTIK_PAGES, login_url, plan_summary, preview, render_page
 from ..services.ratelimit import Limiter
+from ..services.settings_store import get_setting
 
 router = APIRouter(tags=["public"])
 buy_limiter = Limiter(max_hits=20, window=600)
@@ -95,7 +96,9 @@ def buy_result(order_id: str, request: Request, t: str = "", error: str = "", db
     prov = get_provider(p.provider, db)
     return HTMLResponse(render_page(db, p.router, "buy_result.html", payment=p, voucher=v, manual=bool(prov and prov.manual),
                                     allowed=allowed, error=error, plan_summary=plan_summary(p.plan), renewal=renewal,
-                                    login_url=login_url(p.router, v.code, v.password) if v else ""))
+                                    login_url=login_url(p.router, v.code, v.password) if v else "",
+                                    app_url=f"/app/?r={p.router_id}&order={p.order_id}&t={p.access_token}"
+                                    if v and get_setting(db, "client_app").get("enabled") else ""))
 
 
 @router.post("/buy/result/{order_id}/claim")
@@ -126,10 +129,13 @@ def buy_page(router_id: int, db: Session = Depends(get_db), error: str = "", ren
                                     renew_code=re.sub(r"[^A-Za-z0-9_-]", "", renew_code)[:40]))
 
 
-@router.post("/buy/{router_id}")
-def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: str = Form(...), phone: str = Form(""),
-        renew_code: str = Form(""), promo: str = Form(""), db: Session = Depends(get_db)):
-    ip = request.client.host if request.client else "?"
+class BuyError(Exception):
+    """Message montré au client (formulaire ou application)."""
+
+
+def start_purchase(db: Session, ip: str, router_id: int, plan_id: int, provider: str, phone: str = "",
+                   renew_code: str = "", promo: str = "") -> tuple[Payment, str]:
+    """Crée la commande et renvoie (paiement, URL du fournisseur). Partagé par le formulaire et l'application."""
     if not buy_limiter.allow(ip):
         raise HTTPException(429, "Trop de demandes")
     buy_limiter.hit(ip)
@@ -140,7 +146,7 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
     prov = get_provider(provider, db)
     currency = prov.currency
     if (plan.price_usd if currency == "USD" else plan.price_htg) <= 0:
-        return RedirectResponse(f"/buy/{router_id}?error=Prix+{currency}+non+défini+pour+ce+forfait", status_code=303)
+        raise BuyError(f"Prix {currency} non défini pour ce forfait")
     renew = None
     renew_code = re.sub(r"\s+", "", renew_code)[:40]
     if renew_code:
@@ -153,11 +159,9 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
         renew = db.execute(select(Voucher).where(Voucher.router_id == r.id, Voucher.code == renew_code,
                                                  Voucher.status.in_(RENEWABLE))).scalar_one_or_none()
         if not renew:
-            return RedirectResponse(f"/buy/{router_id}?error=Code+introuvable+/+K%C3%B2d+la+pa+egziste", status_code=303)
+            raise BuyError("Code introuvable / Kòd la pa egziste")
     promo_obj, discount = None, None
     if promo.strip():
-        from urllib.parse import quote
-
         from ..services.promos import PromoError, check
 
         if not renew_limiter.allow(ip):  # limite aussi la recherche de codes promo
@@ -166,7 +170,7 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
             promo_obj, discount = check(db, promo, plan, currency, renewal=renew is not None)
         except PromoError as e:
             renew_limiter.hit(ip)
-            return RedirectResponse(f"/buy/{router_id}?error={quote(str(e))}", status_code=303)
+            raise BuyError(str(e))
     pay = create_payment(db, provider, plan, r, currency, phone[:40], renew_voucher=renew, promo=promo_obj,
                          **({"discount": discount} if discount else {}))
     try:
@@ -176,12 +180,29 @@ def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: st
         pay.status = PaymentStatus.failed
         log_event(db, pay.id, "create_error", error=e)
         db.commit()
-        return RedirectResponse(f"/buy/{router_id}?error=Paiement+indisponible", status_code=303)
+        raise BuyError("Paiement indisponible")
     pay.provider_reference = res.provider_reference
     db.commit()
-    resp = RedirectResponse(res.redirect_url, status_code=303)
+    return pay, res.redirect_url
+
+
+def set_order_cookie(resp, request: Request, pay: Payment) -> None:
     resp.set_cookie(COOKIE, f"{pay.order_id}.{pay.access_token}", max_age=86400 * 2, httponly=True, samesite="lax",
                     secure=request.url.scheme == "https", path="/")
+
+
+@router.post("/buy/{router_id}")
+def buy(router_id: int, request: Request, plan_id: int = Form(...), provider: str = Form(...), phone: str = Form(""),
+        renew_code: str = Form(""), promo: str = Form(""), db: Session = Depends(get_db)):
+    from urllib.parse import quote
+
+    ip = request.client.host if request.client else "?"
+    try:
+        pay, url = start_purchase(db, ip, router_id, plan_id, provider, phone, renew_code, promo)
+    except BuyError as e:
+        return RedirectResponse(f"/buy/{router_id}?error={quote(str(e))}", status_code=303)
+    resp = RedirectResponse(url, status_code=303)
+    set_order_cookie(resp, request, pay)
     return resp
 
 

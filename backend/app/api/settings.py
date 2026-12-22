@@ -39,5 +39,12 @@ def write_setting(key: str, value: dict = Body(...), db: Session = Depends(get_d
         raise HTTPException(400, "Réglage géré depuis la page Bande passante")
     if key not in DEFAULTS:
         raise HTTPException(404, "Paramètre inconnu")
+    if key == "client_app":
+        from ..services.client_app import validate_settings
+
+        try:
+            value = validate_settings(value)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
     audit(db, me, "settings", "setting", key)
     return set_setting(db, key, value)

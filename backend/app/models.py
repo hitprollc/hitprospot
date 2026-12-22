@@ -345,6 +345,32 @@ class Payment(TimestampMixin, Base):
     voucher: Mapped[Voucher | None] = relationship(foreign_keys=[voucher_id])
 
 
+class PushSubscription(Base):
+    """Abonnement Web Push d'un téléphone (application client) : alerte avant l'expiration d'un code."""
+
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)  # URL du service push du navigateur
+    p256dh: Mapped[str] = mapped_column(String(255))
+    auth: Mapped[str] = mapped_column(String(64))
+    lang: Mapped[str] = mapped_column(String(5), default="fr")
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PushTarget(Base):
+    """Code suivi par un abonnement (le même téléphone peut suivre plusieurs codes)."""
+
+    __tablename__ = "push_targets"
+    __table_args__ = (UniqueConstraint("subscription_id", "voucher_id", name="uq_push_target"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    subscription_id: Mapped[int] = mapped_column(ForeignKey("push_subscriptions.id", ondelete="CASCADE"), index=True)
+    voucher_id: Mapped[int] = mapped_column(ForeignKey("vouchers.id", ondelete="CASCADE"), index=True)
+    # échéance pour laquelle l'alerte a été envoyée (un renouvellement repousse l'échéance : nouvelle alerte)
+    notified_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Expense(TimestampMixin, Base):
     """Dépense d'exploitation (abonnement Starlink, électricité, matériel…) pour le calcul du bénéfice."""
 
