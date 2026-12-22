@@ -3,7 +3,7 @@
  * passent toujours par le réseau : aucune donnée (codes, ventes, jetons) n'est stockée ici. */
 const CACHE = 'hps-shell-v1'
 const SHELL = ['/', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png']
-const NETWORK_ONLY = ['/api/', '/portal/', '/buy']
+const NETWORK_ONLY = ['/api/', '/portal/', '/buy', '/app']
 
 // Fichiers JS/CSS de la page (noms à empreinte générés par Vite), lus dans index.html
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])

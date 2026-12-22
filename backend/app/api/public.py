@@ -97,7 +97,7 @@ def buy_result(order_id: str, request: Request, t: str = "", error: str = "", db
     return HTMLResponse(render_page(db, p.router, "buy_result.html", payment=p, voucher=v, manual=bool(prov and prov.manual),
                                     allowed=allowed, error=error, plan_summary=plan_summary(p.plan), renewal=renewal,
                                     login_url=login_url(p.router, v.code, v.password) if v else "",
-                                    app_url=f"/app/?r={p.router_id}&order={p.order_id}&t={p.access_token}"
+                                    save_url=f"/app/?r={p.router_id}&order={p.order_id}&t={p.access_token}"
                                     if v and get_setting(db, "client_app").get("enabled") else ""))
 
 

@@ -10,7 +10,7 @@
 {% if voucher.password != voucher.code %}<p class="sub" style="text-align:center">Mot de passe : <b>{{ voucher.password }}</b></p>{% endif %}
 <p class="sub" style="text-align:center">{{ plan_summary }}</p>
 <a class="btn" href="{{ login_url }}" data-t="connect">Se connecter</a>
-{% if app_url %}<a class="btn alt" href="{{ app_url }}">Garder dans l'application / Sove nan app la</a>{% endif %}
+{% if save_url %}<a class="btn alt" href="{{ save_url }}">Garder dans l'application / Sove nan app la</a>{% endif %}
 {% elif payment.status.value == 'paid' and not allowed %}
 <p class="sub">Paiement reçu. Pour afficher votre code, entrez le numéro de téléphone utilisé pour payer.<br>Peman resevwa. Pou wè kòd ou, antre nimewo telefòn ou te itilize pou peye a.<br>Payment received. To show your code, enter the phone number used to pay.</p>
 {% if error %}<div class="err">Numéro incorrect / Nimewo a pa bon / Wrong number</div>{% endif %}

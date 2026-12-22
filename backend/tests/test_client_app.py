@@ -157,3 +157,13 @@ def test_real_encryption_and_vapid(db, monkeypatch):
     assert webpush.send(db, s, {"title": "Test"}) is True
     assert seen["url"] == FCM and seen["headers"]["content-encoding"] == "aes128gcm"
     assert seen["headers"]["authorization"].startswith("vapid t=") and len(seen["body"]) > 50
+
+
+def test_result_page_links_back_to_app(db, admin):
+    plan, rt, v = env(db, admin)
+    pub = TestClient(app)
+    o = pub.post("/api/public/app/buy", json={"router_id": rt.id, "plan_id": plan.id, "provider": "demo"}).json()
+    paysvc.fulfill(db, db.execute(select(Payment)).scalar_one(), VerifyResult(paid=True, provider_reference="TX-R"))
+    html = pub.get(f"/buy/result/{o['order_id']}", params={"t": o["token"]}).text
+    assert f"/app/?r={rt.id}&amp;order={o['order_id']}&amp;t={o['token']}" in html
+    assert f"/app/?r={rt.id}" in pub.get(f"/portal/{rt.id}/login.html").text
