@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
-from ..models import Plan, Reseller, Router, Sale, Voucher, VoucherStatus, utcnow
+from ..models import Plan, Router, Sale, Voucher, VoucherStatus, utcnow
 from .vouchers import ensure_router_scripts, profile_spec, push_vouchers
 
 log = logging.getLogger("hitprospot.sync")
@@ -156,10 +156,9 @@ def record_sale(db: Session, v: Voucher, channel: str | None = None, payment_id:
         return None
     commission = Decimal("0")
     if v.reseller_id:
-        res = db.get(Reseller, v.reseller_id)
-        if res:
-            commission = (Decimal(v.price_htg) * Decimal(res.commission_percent) / 100).quantize(Decimal("0.01"))
-            res.balance_htg = Decimal(res.balance_htg) + Decimal(v.price_htg) - commission
+        from .resellers import on_sale
+
+        commission = on_sale(db, v, v.plan_id)
     sale = Sale(
         voucher_id=v.id,
         plan_id=v.plan_id,

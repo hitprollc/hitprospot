@@ -1,0 +1,59 @@
+# Guide d'utilisation des modules avancés
+
+Ce guide décrit les modules ajoutés en version 2. Les fonctions de base (routeurs, forfaits,
+codes, portail, paiements) sont décrites dans [INSTALLATION.md](INSTALLATION.md) et
+[MIKROTIK.md](MIKROTIK.md).
+
+## 1. Revendeurs
+
+### Deux modes de facturation
+
+| Mode | Fonctionnement | Quand l'utiliser |
+|---|---|---|
+| **Postpayé** (par défaut, comportement de la v1) | Le revendeur reçoit des codes sans payer. À chaque vente, son **solde dû** augmente du prix moins sa commission. Vous encaissez ensuite avec **Encaisser**. | Revendeur de confiance, paiement en fin de semaine. |
+| **Prépayé** | Le revendeur verse de l'argent d'avance (**Recharger**). À la création des codes, son **portefeuille** est débité du prix moins sa commission. La vente ne crée aucune dette. | Nouveau revendeur, zone éloignée, pas de risque d'impayé. |
+
+En prépayé, le **crédit autorisé** permet au portefeuille de descendre sous zéro jusqu'à ce
+montant. Un code prépayé supprimé avant toute connexion est remboursé automatiquement.
+
+### Commissions
+
+- **Commission par défaut** : pourcentage appliqué à tous les forfaits.
+- **Commission par forfait** : remplace la commission par défaut pour un forfait donné
+  (laisser vide pour garder la valeur par défaut). Exemple : 10 % partout, 15 % sur « 1 mois ».
+
+La commission est calculée au moment de l'achat (prépayé) ou de la vente (postpayé) et
+enregistrée sur la vente : la modifier plus tard ne change pas l'historique.
+
+### Permissions
+
+| Permission | Effet |
+|---|---|
+| Générer des lots | Le revendeur crée lui-même des lots de codes (limité par **Quantité max par lot**). |
+| Vente au comptoir | Bouton **Vendre un code** : prend un code de son stock (ou en crée un) et enregistre la vente immédiatement. |
+| Voir ses clients connectés | Accès à **Clients connectés**, limité aux clients qui utilisent ses propres codes. |
+| Forfaits / routeurs autorisés | Restreint les forfaits et routeurs proposés. Aucun coché = tous. |
+
+### Créer un compte revendeur
+
+1. **Revendeurs → Ajouter** : nom, mode, commission, permissions.
+2. **Utilisateurs → Ajouter** : rôle **Revendeur**, lié à ce revendeur. Plusieurs comptes peuvent
+   être liés au même revendeur (ex. deux vendeurs d'une même boutique).
+3. Le revendeur se connecte et arrive sur **Mon espace** : portefeuille ou solde dû, ventes du
+   jour / de la semaine / du mois, commissions gagnées, stock par forfait, boutons de vente et de
+   génération, historique de ses transactions.
+
+### Historique et corrections
+
+Chaque mouvement est enregistré dans **Historique** (revendeur) avec le solde après opération :
+recharge, achat de codes, vente, règlement, ajustement, remboursement. **Ajuster** permet une
+correction signée (négatif pour retirer) avec un motif obligatoire. Toutes ces actions sont aussi
+dans le journal d'audit.
+
+Les opérations sur un portefeuille sont verrouillées en base (PostgreSQL `SELECT … FOR UPDATE`) :
+deux ventes ou recharges simultanées ne peuvent pas fausser le solde.
+
+### Ce qui nécessite un vrai routeur
+
+La **vente au comptoir** refuse de remettre un code qui n'a pas pu être envoyé au routeur : le
+revendeur voit l'erreur et le code reste en stock jusqu'au prochain envoi.

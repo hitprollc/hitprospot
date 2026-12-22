@@ -77,7 +77,8 @@ implémente `RouterDriverBase` et l'enregistrer dans `mikrotik/factory.py`.
 | `voucher_batches` | Lots générés (paramètres, routeur, revendeur, nombre envoyé) |
 | `vouchers` | Code, mot de passe, statut (`new`, `active`, `expired`, `disabled`, `deleted`), prix figé, 1re connexion, expiration, consommation, dernière MAC |
 | `sales` | Une vente par voucher (canal, montants HTG / USD, commission, paiement) |
-| `resellers` | Commission %, solde dû |
+| `resellers` | Commission % (par défaut et par forfait), mode prépayé / postpayé, portefeuille, crédit autorisé, solde dû, permissions |
+| `reseller_transactions` | Historique de chaque mouvement revendeur (recharge, achat de codes, vente, règlement, ajustement, remboursement) avec solde après opération |
 | `payments` | Commandes MonCash / NatCash / démo, statut, référence fournisseur |
 | `settings` | Réglages JSON (entreprise, devise et taux, portail, vouchers, paiements) et `integrations` : clés API MonCash / NatCash, WireGuard, URL publique, secrets chiffrés (Fernet) |
 | `audit_logs` | Journal des actions sensibles |

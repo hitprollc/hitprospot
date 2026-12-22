@@ -14,6 +14,7 @@ from ..models import Plan, Reseller, Role, Router, User, Voucher, VoucherBatch, 
 from ..schemas import BatchIn, BatchOut, BatchResult, VoucherOut
 from ..services.audit import audit
 from ..services.sync import record_sale
+from ..services.resellers import refund_unused
 from ..services.vouchers import generate_batch, push_vouchers
 
 router = APIRouter(prefix="/api/vouchers", tags=["vouchers"])
@@ -172,5 +173,6 @@ def delete_voucher(voucher_id: int, db: Session = Depends(get_db), me: User = De
         except RouterError as e:
             raise HTTPException(502, f"Routeur : {e}")
     v.status, v.pushed = VoucherStatus.deleted, False
+    refund_unused(db, v, me)  # code prépayé jamais utilisé : portefeuille recrédité
     audit(db, me, "delete", "voucher", v.id, code=v.code)
     db.commit()

@@ -174,6 +174,32 @@ class Reseller(TimestampMixin, Base):
     balance_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # montant dû par le revendeur
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # postpaid : le revendeur reverse les ventes après coup (solde dû)
+    # prepaid  : son portefeuille est débité à la création des codes (prix - commission)
+    billing_mode: Mapped[str] = mapped_column(String(10), default="postpaid", server_default="postpaid")
+    wallet_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    credit_limit_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    plan_commissions: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {"<plan_id>": pourcentage}
+    permissions: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # voir services/resellers.py
+
+
+class ResellerTransaction(Base):
+    """Mouvement du portefeuille (prépayé) ou du solde dû (postpayé) d'un revendeur."""
+
+    __tablename__ = "reseller_transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reseller_id: Mapped[int] = mapped_column(ForeignKey("resellers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # topup | purchase | sale | settlement | adjustment | refund | renewal
+    account: Mapped[str] = mapped_column(String(10), default="wallet")  # wallet | balance
+    amount_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # effet signé sur le compte
+    commission_htg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    wallet_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    voucher_id: Mapped[int | None] = mapped_column(ForeignKey("vouchers.id", ondelete="SET NULL"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("voucher_batches.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class VoucherBatch(Base):
@@ -219,6 +245,8 @@ class Voucher(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_mac: Mapped[str] = mapped_column(String(32), default="")
     bound_mac: Mapped[str] = mapped_column(String(32), default="", server_default="")  # MAC verrouillée
+    # revendeur prépayé : déjà débité à la création (la vente n'augmente pas son solde dû)
+    reseller_paid: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
     bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)

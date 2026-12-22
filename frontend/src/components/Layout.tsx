@@ -8,6 +8,7 @@ import { cx } from '../lib/cx'
 
 const NAV: { to: string; key: string; icon: string; roles?: string[] }[] = [
   { to: '/', key: 'dashboard', icon: 'dashboard' },
+  { to: '/shop', key: 'my_shop', icon: 'reseller', roles: ['reseller'] },
   { to: '/sessions', key: 'sessions', icon: 'wifi', roles: ['admin', 'operator'] },
   { to: '/vouchers', key: 'vouchers', icon: 'voucher' },
   { to: '/batches', key: 'batches', icon: 'print' },

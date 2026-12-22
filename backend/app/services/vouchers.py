@@ -192,10 +192,18 @@ def generate_batch(
     note: str = "",
     push: bool = True,
 ) -> tuple[VoucherBatch, list[Voucher], list[str]]:
-    batch, vouchers = create_batch_records(
-        db, plan=plan, router=router, quantity=quantity, created_by=created_by, reseller=reseller,
-        prefix=prefix, code_length=code_length, charset=charset, same_password=same_password, note=note,
-    )
+    try:
+        batch, vouchers = create_batch_records(
+            db, plan=plan, router=router, quantity=quantity, created_by=created_by, reseller=reseller,
+            prefix=prefix, code_length=code_length, charset=charset, same_password=same_password, note=note,
+        )
+        if reseller and reseller.billing_mode == "prepaid":
+            from .resellers import charge_purchase
+
+            charge_purchase(db, reseller, plan, vouchers, created_by, batch_id=batch.id)
+    except Exception:
+        db.rollback()
+        raise
     db.commit()
 
     errors: list[str] = []

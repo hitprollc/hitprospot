@@ -168,6 +168,16 @@ class PlanOut(ORM, PlanIn):
 
 
 # --- Resellers --------------------------------------------------------------
+class ResellerPermissions(BaseModel):
+    generate: bool = True
+    sell: bool = True
+    renew: bool = False
+    view_sessions: bool = False
+    max_batch: int = Field(default=100, ge=1, le=2000)
+    plan_ids: list[int] = []
+    router_ids: list[int] = []
+
+
 class ResellerIn(BaseModel):
     name: str = Field(min_length=1)
     phone: str = ""
@@ -175,16 +185,70 @@ class ResellerIn(BaseModel):
     commission_percent: Decimal = Field(ge=0, le=100, default=Decimal("10"))
     is_active: bool = True
     notes: str = ""
+    billing_mode: str = Field(default="postpaid", pattern=r"^(postpaid|prepaid)$")
+    credit_limit_htg: Decimal = Field(ge=0, default=Decimal("0"))
+    plan_commissions: dict[str, Decimal] = {}
+    permissions: ResellerPermissions = ResellerPermissions()
+
+    @model_validator(mode="after")
+    def _check_commissions(self):
+        for k, v in self.plan_commissions.items():
+            if not k.isdigit() or not (0 <= v <= 100):
+                raise ValueError("Commission par forfait invalide (0 à 100 %)")
+        return self
 
 
 class ResellerOut(ORM, ResellerIn):
     id: int
     balance_htg: Decimal
+    wallet_htg: Decimal
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def _perms(cls, v):
+        return v or {}
+
+    @field_validator("plan_commissions", mode="before")
+    @classmethod
+    def _pc(cls, v):
+        return v or {}
 
 
 class SettleIn(BaseModel):
     amount_htg: Decimal = Field(gt=0)
-    note: str = ""
+    note: str = Field(default="", max_length=255)
+
+
+class AdjustIn(BaseModel):
+    account: str = Field(pattern=r"^(wallet|balance)$")
+    amount_htg: Decimal  # signé
+    note: str = Field(min_length=3, max_length=255)
+
+
+class ResellerTxOut(ORM):
+    id: int
+    kind: str
+    account: str
+    amount_htg: Decimal
+    commission_htg: Decimal
+    wallet_after: Decimal
+    balance_after: Decimal
+    voucher_id: int | None
+    batch_id: int | None
+    note: str
+    created_at: datetime
+
+
+class ResellerBatchIn(BaseModel):
+    plan_id: int
+    router_id: int
+    quantity: int = Field(ge=1, le=2000)
+    note: str = Field(default="", max_length=255)
+
+
+class ResellerSellIn(BaseModel):
+    plan_id: int
+    router_id: int
 
 
 # --- Vouchers -------------------------------------------------------------

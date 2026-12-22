@@ -5,10 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import SessionLocal, get_db
-from ..deps import staff
+from ..deps import any_user, staff
 from ..mikrotik.base import RouterError
 from ..mikrotik.factory import get_driver
-from ..models import Plan, Router, User, Voucher
+from ..models import Plan, Reseller, Role, Router, User, Voucher
 from ..schemas import SessionOut
 from ..services.audit import audit
 
@@ -30,8 +30,19 @@ def _fetch(router_id: int):
 
 
 @router.get("")
-def list_sessions(router_id: int | None = None, db: Session = Depends(get_db), _: User = Depends(staff)):
-    """Clients connectés en temps réel, interrogés directement sur les routeurs."""
+def list_sessions(router_id: int | None = None, db: Session = Depends(get_db), user: User = Depends(any_user)):
+    """Clients connectés en temps réel, interrogés directement sur les routeurs.
+
+    Un revendeur autorisé (permission view_sessions) ne voit que les clients de ses propres codes.
+    """
+    reseller_id = None
+    if user.role == Role.reseller:
+        from ..services.resellers import permissions
+
+        r = db.get(Reseller, user.reseller_id) if user.reseller_id else None
+        if not r or not r.is_active or not permissions(r).get("view_sessions"):
+            raise HTTPException(403, "Forbidden")
+        reseller_id = r.id
     stmt = select(Router.id).where(Router.is_enabled.is_(True))
     if router_id:
         stmt = stmt.where(Router.id == router_id)
@@ -48,6 +59,8 @@ def list_sessions(router_id: int | None = None, db: Session = Depends(get_db), _
         plans = {p.id: p.name for p in db.execute(select(Plan)).scalars()}
         for s in sessions:
             v = vmap.get(s.user)
+            if reseller_id is not None and (not v or v.reseller_id != reseller_id):
+                continue
             items.append(SessionOut(router_id=rid, router_name=rname, id=s.id, user=s.user, address=s.address, mac=s.mac,
                                     uptime_seconds=s.uptime_seconds, bytes_in=s.bytes_in, bytes_out=s.bytes_out,
                                     plan_name=plans.get(v.plan_id, "") if v else "", expires_at=v.expires_at if v else None))
