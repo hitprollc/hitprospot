@@ -1,18 +1,56 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
 
+/* Design system HitProSpot : neutres « encre » légèrement bleutés, violet royal, accent or.
+   Les nuances slate sont redéfinies : toutes les pages en profitent sans changer leurs classes. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-slate-50: #f6f7fb;
+  --color-slate-100: #eef0f6;
+  --color-slate-200: #e2e6ef;
+  --color-slate-300: #cad0dd;
+  --color-slate-400: #979fb4;
+  --color-slate-500: #676f88;
+  --color-slate-600: #4a5168;
+  --color-slate-700: #353b50;
+  --color-slate-800: #222738;
+  --color-slate-900: #151927;
+  --color-slate-950: #0b0e18;
+
+  --color-brand-50: #f3f2ff;
+  --color-brand-100: #e9e6ff;
+  --color-brand-200: #d4ceff;
+  --color-brand-300: #b3a8ff;
+  --color-brand-400: #9180fc;
+  --color-brand-500: #7459f5;
+  --color-brand-600: #6141e8;
+  --color-brand-700: #5132cc;
+  --color-brand-800: #432ba5;
+  --color-brand-900: #372682;
+  --color-brand-950: #21164f;
+
+  --color-gold-200: #f6e7b8;
+  --color-gold-300: #f0d58a;
+  --color-gold-400: #e5bf55;
+  --color-gold-500: #d4a62a;
+  --color-gold-600: #b08617;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 14px -4px rgb(16 24 40 / 0.07);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.22), 0 2px 6px rgb(16 24 40 / 0.06);
+  --shadow-btn: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(16 24 40 / 0.12), 0 4px 12px -4px rgb(97 65 232 / 0.45);
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  font-feature-settings: "cv11", "ss01";
+}
+/* chiffres alignés dans les tableaux et indicateurs */
+table, .tabular { font-variant-numeric: tabular-nums; }
+::selection { background: rgb(116 89 245 / 0.22); }
 
 @media print {
   .no-print { display: none !important; }

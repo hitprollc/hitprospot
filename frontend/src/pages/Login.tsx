@@ -28,12 +28,14 @@ export default function Login() {
   return (
     <div className="grid min-h-full lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-slate-950 lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,#22d3ee55,transparent_40%),radial-gradient(circle_at_80%_80%,#4f46e5aa,transparent_50%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(90%_60%_at_10%_0%,rgb(116_89_245/0.55),transparent_60%),radial-gradient(70%_50%_at_100%_100%,rgb(212_166_42/0.22),transparent_60%)]" />
+        <div className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgb(255_255_255)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
         <div className="relative flex h-full flex-col justify-between p-12 text-white">
-          <div className="flex items-center gap-3"><img src="/favicon.svg" className="h-10 w-10" alt="" /><span className="text-lg font-bold">HitProSpot</span></div>
+          <div className="flex items-center gap-3"><img src="/favicon.svg" className="h-10 w-10 rounded-xl shadow-[0_8px_24px_-8px_rgb(116_89_245/0.9)]" alt="" /><span className="text-lg font-semibold tracking-tight">HitProSpot</span></div>
           <div>
-            <h1 className="max-w-md text-4xl font-bold leading-tight">{t('login_title')}</h1>
-            <p className="mt-4 max-w-md text-slate-300">{t('login_sub')}</p>
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-gold-300/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-200"><span className="h-1.5 w-1.5 rounded-full bg-gold-400" />Wi-Fi · Starlink · MikroTik</div>
+            <h1 className="max-w-lg text-[42px] font-semibold leading-[1.1] tracking-tight [text-wrap:balance]">{t('login_title')}</h1>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-slate-300">{t('login_sub')}</p>
           </div>
           <div className="text-xs text-slate-500">MikroTik RouterOS v7 · WireGuard · Starlink</div>
         </div>
@@ -41,8 +43,8 @@ export default function Login() {
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <div className="mb-8 flex items-center gap-3 lg:hidden"><img src="/favicon.svg" className="h-10 w-10" alt="" /><span className="text-lg font-bold">HitProSpot</span></div>
-          <h2 className="text-2xl font-bold">{t('login')}</h2>
-          {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</div>}
+          <h2 className="text-[26px] font-semibold tracking-tight">{t('login')}</h2>
+          {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-inset ring-rose-600/15 dark:bg-rose-500/10 dark:text-rose-300">{err}</div>}
           {mfa === null ? <>
             <Field label={t('email')}><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Field>
             <Field label={t('password')}><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
