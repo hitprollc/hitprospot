@@ -19,16 +19,25 @@ export default function Codes({ t, st, set, cfg, onBuy, onRenew }: Ctx & { onBuy
   const [now, setNow] = useState(() => Date.now())
   const [fetchedAt, setFetchedAt] = useState(() => Date.now())
   const key = (r: number, c: string) => `${r}:${c}`
+  const elsewhere = (s?: Status) => !!(cfg?.roaming && st.routerId && s && s.usable && s.router_id !== st.routerId)
 
   const refresh = useCallback(async () => {
     if (!st.codes.length) return
     try {
       const rows = await call<Status[]>('/api/public/app/codes/status', { codes: st.codes.map((c) => ({ router_id: c.router_id, code: c.code, password: c.password })) })
       const m: Record<string, Status> = {}
-      rows.forEach((r) => { m[key(r.router_id, r.code)] = r })
+      let moved = false
+      const codes = st.codes.map((c, i) => {
+        const r = rows[i]
+        if (!r) return c
+        if (r.status !== 'unknown' && r.router_id !== c.router_id) { moved = true; m[key(r.router_id, c.code)] = r; return { ...c, router_id: r.router_id } }
+        m[key(c.router_id, c.code)] = r
+        return c
+      })
       setStatus(m); setFetchedAt(Date.now()); setMsg('')
+      if (moved) set({ ...st, codes }) // code transféré sur un autre site depuis
     } catch (e: any) { setMsg(e.message) }
-  }, [st.codes])
+  }, [st, set])
   useEffect(() => {
     const first = setTimeout(refresh, 0) // l'état est mis à jour dans le rappel de la requête
     const id = setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 60000)
@@ -68,6 +77,22 @@ export default function Codes({ t, st, set, cfg, onBuy, onRenew }: Ctx & { onBuy
     try { await syncPush(); set({ ...st, notify: true }); setMsg('') } catch { setMsg(t('notify_later')) }
   }
 
+  // itinérance : code acheté sur un autre site, transféré ici avec le temps et les données restants
+  const [roaming, setRoaming] = useState('')
+  const moveHere = async (c: { router_id: number; code: string; password: string }) => {
+    if (!st.routerId) return
+    setRoaming(c.code); setMsg('')
+    try {
+      const r = await call<{ status: string; message?: string; login_url?: string; router_id?: number }>('/api/public/app/codes/roam',
+        { router_id: st.routerId, code: c.code, password: c.password, lang: st.lang })
+      if (r.status === 'moved' || r.status === 'local') {
+        const rid = r.router_id ?? st.routerId
+        set({ ...st, codes: st.codes.map((x) => (x.code === c.code && x.router_id === c.router_id ? { ...x, router_id: rid } : x)) })
+        if (r.login_url) location.href = r.login_url
+      } else setMsg(r.message || t('st_unknown'))
+    } catch (e: any) { setMsg(e.message) } finally { setRoaming('') }
+  }
+
   const remove = (c: { router_id: number; code: string }) => {
     if (!confirm(t('confirm_remove'))) return
     set({ ...st, codes: st.codes.filter((x) => !(x.router_id === c.router_id && x.code === c.code)) })
@@ -100,8 +125,10 @@ export default function Codes({ t, st, set, cfg, onBuy, onRenew }: Ctx & { onBuy
                 <div className="text-lg font-bold">{s.bytes_left != null ? fmtBytes(s.bytes_left) : '∞'}</div></div>
               {!s.started && <p className="col-span-2 text-xs text-slate-500">{t('starts_first')}</p>}
             </div>}
+            {elsewhere(s) && <p className="mt-3 text-xs text-slate-500">📍 {t('other_site')}</p>}
             <div className="mt-3 flex gap-2">
-              {s?.usable && s.login_url && <a href={s.login_url} className="flex-1 rounded-xl py-2.5 text-center font-semibold text-white" style={{ background: 'var(--p)' }}>{t('connect')}</a>}
+              {elsewhere(s) && <button onClick={() => moveHere(c)} disabled={roaming === c.code} className="flex-1 rounded-xl py-2.5 font-semibold text-white disabled:opacity-60" style={{ background: 'var(--p)' }}>{roaming === c.code ? '…' : t('use_here')}</button>}
+              {!elsewhere(s) && s?.usable && s.login_url && <a href={s.login_url} className="flex-1 rounded-xl py-2.5 text-center font-semibold text-white" style={{ background: 'var(--p)' }}>{t('connect')}</a>}
               {s?.renewable && cfg?.online_payment && <button onClick={() => onRenew(c.code)} className="flex-1 rounded-xl border-2 py-2 font-semibold" style={{ borderColor: 'var(--p)', color: 'var(--p)' }}>{t('renew')}</button>}
               <button onClick={() => remove(c)} className="rounded-xl px-3 py-2 text-sm text-slate-500">{t('remove')}</button>
             </div>

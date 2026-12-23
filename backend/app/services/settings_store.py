@@ -62,6 +62,8 @@ DEFAULTS: dict[str, Any] = {
         "daily_report_hour": 21,  # heure locale (Port-au-Prince)
         "customer_codes": False,  # envoyer le code (ou le renouvellement) au client après paiement en ligne
     },
+    # Code utilisable sur tous les sites : transféré avec le temps et les données qui restent
+    "roaming": {"enabled": False},
     "client_app": {
         "enabled": True,  # application client (PWA) servie sur /app
         "expiry_warning_minutes": 15,  # alerte push avant l'expiration (0 = désactivée)

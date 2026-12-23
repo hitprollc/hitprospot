@@ -75,6 +75,8 @@ def context(db: Session, router: Router) -> dict:
                    "price_alt": price_label(p, "HTG" if currency == "USD" else "USD") if Decimal(p.price_usd) > 0 else ""} for p in plans],
         "buy_url": f"{base}/buy/{router.id}",
         "app_url": f"{base}/app/?r={router.id}" if get_setting(db, "client_app").get("enabled") else "",
+        # itinérance : la page demande au VPS de transférer un code d'un autre site avant la connexion
+        "roam_url": f"{base}/api/public/roam" if get_setting(db, "roaming").get("enabled") else "",
         "numeric_codes": get_setting(db, "voucher").get("default_charset") == "digits",
         "router_id": router.id,
     }

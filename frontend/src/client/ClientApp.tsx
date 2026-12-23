@@ -11,7 +11,7 @@ export type Config = {
   router: { id: number; name: string; site: string } | null
   plans: { id: number; name: string; summary: string; color: string; price_htg: number; price_usd: number; price_label: string }[]
   providers: { name: string; label: string; currency: string; manual: boolean }[]
-  online_payment: boolean; push_public_key: string; expiry_warning_minutes: number
+  online_payment: boolean; push_public_key: string; expiry_warning_minutes: number; roaming?: boolean
 }
 export type Ctx = { t: (k: Key) => string; st: State; set: (s: State) => void; cfg: Config | null; reload: () => void }
 

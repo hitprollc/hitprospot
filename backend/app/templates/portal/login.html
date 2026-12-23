@@ -11,13 +11,14 @@ $(if chap-id)
 <input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="false">
 </form>
 $(endif)
+<div class="err" id="roamerr" style="display:none"></div>
 <form name="login" action="$(link-login-only)" method="post" onsubmit="return hpsSubmit()">
 <input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="false">
 <label for="u" data-t="code">Code Wi-Fi</label>
 <input id="u" name="username" value="$(username)" autocomplete="off" autocapitalize="characters" inputmode="{{ 'numeric' if numeric_codes else 'text' }}" required>
 <div id="pw" {% if portal.same_password %}style="display:none"{% endif %}><label for="p" data-t="password">Mot de passe</label>
 <input id="p" name="password" type="password" autocomplete="off"></div>
-<button class="btn" type="submit" data-t="connect">Se connecter</button>
+<button class="btn" id="go" type="submit" data-t="connect">Se connecter</button>
 </form>
 {% if portal.online_payment and buy_url %}<a class="btn alt" href="{{ buy_url }}" data-t="buy">Acheter un code en ligne</a>{% endif %}
 {% if app_url %}<a href="{{ app_url }}" style="display:block;text-align:center;margin-top:10px;font-size:14px;color:var(--p)">📱 Application Wi-Fi / App Wi-Fi</a>{% endif %}
@@ -28,10 +29,25 @@ $(endif)
 {% include "portal/_langs.html" %}
 </div>
 <script>{% include "portal/_md5.js" %}
+function hpsGo(){var f=document.login;
+$(if chap-id)var s=document.sendin;s.username.value=f.username.value;s.password.value=hpsMd5('$(chap-id)'+f.password.value+'$(chap-challenge)');s.submit();return false;$(endif)
+f.submit();return false}
+{% if roam_url %}// Code acheté sur un autre site : le VPS le transfère ici avant la connexion (sans VPS : connexion normale)
+var hpsBusy=false;
+function hpsRoam(){var f=document.login,b=document.getElementById("go"),e=document.getElementById("roamerr"),done=false;
+if(hpsBusy)return false;hpsBusy=true;b.disabled=true;b.textContent="…";e.style.display="none";
+function fin(){if(done)return;done=true;hpsGo()}
+var x=new XMLHttpRequest();x.open("POST",{{ roam_url|tojson }});x.timeout=20000;
+x.setRequestHeader("Content-Type","application/x-www-form-urlencoded");
+x.onload=function(){try{var d=JSON.parse(x.responseText);if(d.status=="refused"&&d.message){done=true;hpsBusy=false;b.disabled=false;
+if(window.hpsLang)hpsLang(document.documentElement.lang);else b.textContent="OK";e.textContent=d.message;e.style.display="block";return}}catch(_){}fin()};
+x.onerror=fin;x.ontimeout=fin;
+x.send("r={{ router_id }}&username="+encodeURIComponent(f.username.value)+"&password="+encodeURIComponent(f.password.value)+"&lang="+encodeURIComponent(document.documentElement.lang||"fr"));
+return false}
+{% endif %}
 function hpsSubmit(){var f=document.login;f.username.value=f.username.value.trim();
 {% if portal.same_password %}f.password.value=f.username.value;{% endif %}
-$(if chap-id)var s=document.sendin;s.username.value=f.username.value;s.password.value=hpsMd5('$(chap-id)'+f.password.value+'$(chap-challenge)');s.submit();return false;$(endif)
-return true}
+{% if roam_url %}return hpsRoam();{% else %}return hpsGo();{% endif %}}
 document.getElementById("u").focus();
 </script>
 </body></html>

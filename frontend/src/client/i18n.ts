@@ -19,6 +19,8 @@ const T = {
   st_active: ['Aktif', 'Actif', 'Active'],
   st_expired: ['Fini', 'Expiré', 'Expired'],
   st_disabled: ['Bloke', 'Désactivé', 'Disabled'],
+  use_here: ['Sèvi ak li isit la', 'L’utiliser ici', 'Use it here'],
+  other_site: ['Kòd sa a soti nan yon lòt sit', 'Code d’un autre site', 'Code from another site'],
   st_unknown: ['Kòd sa a pa egziste isit la', 'Code inconnu ici', 'Unknown code here'],
   time_left: ['Tan ki rete', 'Temps restant', 'Time left'],
   data_left: ['Done ki rete', 'Données restantes', 'Data left'],

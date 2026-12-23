@@ -87,6 +87,9 @@ class RouterDriverBase(ABC):
     @abstractmethod
     def list_users(self) -> list[HotspotUser]: ...
 
+    def get_user(self, name: str) -> HotspotUser | None:
+        return next((u for u in self.list_users() if u.name == name), None)
+
     @abstractmethod
     def remove_user(self, name: str) -> None: ...
 

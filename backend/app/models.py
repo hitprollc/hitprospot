@@ -275,11 +275,25 @@ class Voucher(Base):
     bytes_in: Mapped[int] = mapped_column(BigInteger, default=0)
     bytes_out: Mapped[int] = mapped_column(BigInteger, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    # Code transféré d'un autre site : consommation déjà faite ailleurs (les compteurs du routeur
+    # actuel repartent de zéro) et ancien routeur à nettoyer s'il était injoignable au transfert.
+    carried_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    carried_uptime: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    stale_router_id: Mapped[int | None] = mapped_column(ForeignKey("routers.id", ondelete="SET NULL"), index=True)
+    roamed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     plan: Mapped[Plan] = relationship()
-    router: Mapped[Router] = relationship()
+    router: Mapped[Router] = relationship(foreign_keys=[router_id])
     reseller: Mapped[Reseller | None] = relationship()
+
+    @property
+    def used_bytes(self) -> int:
+        return int(self.bytes_in or 0) + int(self.bytes_out or 0) + int(self.carried_bytes or 0)
+
+    @property
+    def used_uptime(self) -> int:
+        return int(self.uptime_seconds or 0) + int(self.carried_uptime or 0)
 
 
 class Sale(Base):

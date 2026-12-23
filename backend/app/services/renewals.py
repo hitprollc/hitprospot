@@ -93,11 +93,11 @@ def _apply(db: Session, ren: Renewal, drv, router: Router) -> None:
             drv.add_user(user_spec(v, plan, router))
         v.status, v.first_login_at, v.expires_at = VoucherStatus.new, None, None
         v.pushed, v.push_error, v.bound_mac = True, "", v.bound_mac if res == "reset" else ""
-        v.bytes_in = v.bytes_out = v.uptime_seconds = 0
+        v.bytes_in = v.bytes_out = v.uptime_seconds = v.carried_bytes = v.carried_uptime = 0
         ren.mode = "repushed" if res == "absent" else "reset"
     elif res.startswith("extended="):
         v.expires_at = datetime.fromtimestamp(int(res.split("=", 1)[1]), tz=timezone.utc)
-        v.bytes_in = v.bytes_out = v.uptime_seconds = 0
+        v.bytes_in = v.bytes_out = v.uptime_seconds = v.carried_bytes = v.carried_uptime = 0
         ren.mode = "extended"
     else:
         ren.mode = "added"

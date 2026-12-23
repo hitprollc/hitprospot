@@ -229,6 +229,9 @@ def _sync_router(db: Session, router: Router) -> dict:
     report["online"] = True
 
     _maintain_router(db, router, drv, now)
+    from .roaming import cleanup_stale
+
+    cleanup_stale(db, router, drv, users)
     collect_security_events(db, router, drv)
     try:
         from .wan import collect
@@ -298,9 +301,9 @@ def _sync_router(db: Session, router: Router) -> dict:
             continue
 
         exhausted = False
-        if plan and plan.data_limit_bytes and (u.bytes_in + u.bytes_out) >= plan.data_limit_bytes:
+        if plan and plan.data_limit_bytes and v.used_bytes >= plan.data_limit_bytes:
             exhausted = True
-        if plan and plan.uptime_limit_seconds and u.uptime_seconds >= plan.uptime_limit_seconds:
+        if plan and plan.uptime_limit_seconds and v.used_uptime >= plan.uptime_limit_seconds:
             exhausted = True
         if v.expires_at and now > _aware(v.expires_at) + GRACE:
             exhausted = True
@@ -309,7 +312,7 @@ def _sync_router(db: Session, router: Router) -> dict:
         elif plan and plan.fup_bytes:
             # usage raisonnable : le profil réduit est appliqué par le routeur (hps-renew remet le normal)
             v.fup_applied = u.profile == plan.fup_profile_name
-            if not v.fup_applied and u.profile == plan.profile_name and (u.bytes_in + u.bytes_out) >= plan.fup_bytes:
+            if not v.fup_applied and u.profile == plan.profile_name and v.used_bytes >= plan.fup_bytes:
                 to_fup.append((v, plan))
 
     db.commit()  # l'activation / la vente est enregistrée AVANT tout nettoyage du routeur
