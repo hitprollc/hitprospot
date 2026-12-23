@@ -9,7 +9,7 @@ import { Badge, Button, Card, Dot, Field, Input, Modal, PageHeader, Select, Tabl
 import { Icon } from '../components/icons'
 import { MiniChart } from '../components/MiniChart'
 
-const DOWN = '#4f46e5' // descendant
+const DOWN = '#7459f5' // descendant
 const UP = '#d97706' // montant
 const mbps = (bps: number) => `${(bps / 1e6).toFixed(bps >= 1e7 ? 0 : 1)} Mb/s`
 const EMPTY = { name: 'Starlink', interface: 'ether1', gateway: '', kind: 'starlink', role: 'primary', priority: 1, weight: 1, capacity_down_mbps: 0, capacity_up_mbps: 0, ping_target: '1.1.1.1', enabled: true }

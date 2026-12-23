@@ -11,7 +11,7 @@ import { Button, Card, Field, Input, PageHeader, Select, Stat, Table, Td } from 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const today = () => ymd(new Date())
 const firstOfMonth = () => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth(), 1)) }
-const REVENUE = '#4f46e5'
+const REVENUE = '#7459f5'
 
 /** Rapports comptables : recettes, commissions, dépenses, bénéfice ; exports Excel / PDF. */
 export default function Reports() {
